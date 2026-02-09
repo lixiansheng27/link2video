@@ -52,6 +52,26 @@ The tool will automatically detect the platform and download the corresponding v
 
 ---
 
+### 3️⃣ Simple Web UI
+
+Start the web app after installing dependencies:
+
+```bash
+python web_app.py --host 127.0.0.1 --port 8000
+```
+
+Open in your browser:
+
+```text
+http://127.0.0.1:8000
+```
+
+Paste a video URL in the page. The backend will call `main_api.py` to run the download job, and generated files can be downloaded directly from the page.
+
+> Note: Douyin flow still requires Playwright browser binaries, so `playwright install` is still needed once.
+
+---
+
 ## 📂 Download Path
 
 All downloads will be saved to:

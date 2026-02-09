@@ -52,6 +52,26 @@ python main.py https://v.douyin.com/xxxxx/
 
 ---
 
+### 3️⃣ Web 页面使用（简易）
+
+安装依赖后启动：
+
+```bash
+python web_app.py --host 127.0.0.1 --port 8000
+```
+
+打开浏览器访问：
+
+```text
+http://127.0.0.1:8000
+```
+
+在页面中输入链接后，后端会调用 `main_api.py` 执行下载任务，完成后可在页面直接下载生成文件。
+
+> 说明：抖音链路仍依赖 Playwright 浏览器内核，因此首次仍需执行 `playwright install`。
+
+---
+
 ## 📂 下载路径说明
 
 所有下载内容将保存在：

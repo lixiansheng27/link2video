@@ -27,6 +27,7 @@ console = Console()
 
 import process
 
+# douyin headers,which is to download douyin videos,so just Cookie is not enough,need to add other headers
 douyin_headers = {
     'User-Agent': process.ua,
     'referer': 'https://www.douyin.com/',

@@ -8,10 +8,13 @@ import traceback  # For detailed exception logging
 
 from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
 
-# Path to the cookie file provided by the user
+# get cookie location
 COOKIE_FILE_PATH = "./cookies.txt"
 
+#async is a function that can run in parallel with other functions
+#await is a funciton that can pause the execution of a function until the function is done 
 
+#load cookies from file,context is a browser context 
 async def load_cookies_from_file(context, cookie_file_path):
     try:
         with open(cookie_file_path, 'r') as f:
@@ -42,7 +45,7 @@ async def load_cookies_from_file(context, cookie_file_path):
     except Exception as e:
         print(f"Error loading cookies: {e}")
 
-
+#method 1: use page.request.get to download the video
 async def attempt_download_method1(page, video_url, filename, referer_url):
     print(f"Attempting download Method 1 (page.request.get): {video_url}")
     try:
@@ -76,7 +79,7 @@ async def attempt_download_method1(page, video_url, filename, referer_url):
         traceback.print_exc()
         return False, f"Method 1: Exception {type(e).__name__}"
 
-
+#method 2:use page.goto with download event to download the video
 async def attempt_download_method2(page, video_url, filename):
     print(f"Attempting download Method 2 (page.goto with download event): {video_url}")
     try:
@@ -98,7 +101,7 @@ async def attempt_download_method2(page, video_url, filename):
         traceback.print_exc()
         return False, f"Method 2: Exception {type(e).__name__}"
 
-
+#get video url and download the video
 async def get_video_url_and_download_playwright(share_url, download_dir):
     video_url_found = None
     video_title = "douyin_video"
@@ -293,7 +296,7 @@ async def get_aweme_detail(share_url):
 
         page = await context.new_page()
         page.on("response", intercept_aweme_response)
-
+        # 
         async def navigate_and_wait():
             try:
                 await page.goto(share_url, wait_until="networkidle", timeout=60000)
