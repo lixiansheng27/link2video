@@ -3,6 +3,8 @@ import os
 import yt_dlp
 from process.douyin import handle_aweme_download
 
+from input_parser import normalize_user_input_to_url
+
 
 def get_site(url: str):
     """根据链接判断所属平台"""
@@ -44,13 +46,17 @@ def handle_platform_download(url: str, site: str):
 
 def main():
     if len(sys.argv) != 2:
-        print("用法: python download.py <视频链接>")
+        print("用法: python download.py <视频链接或分享文案>")
         sys.exit(1)
 
-    url = sys.argv[1]
-    site = get_site(url)
+    normalized_url = normalize_user_input_to_url(sys.argv[1])
+    if not normalized_url:
+        print(">>> 输入无效：未找到可用的 http/https 链接")
+        sys.exit(1)
+
+    site = get_site(normalized_url)
     print(f">>> 识别平台: {site}")
-    handle_platform_download(url, site)
+    handle_platform_download(normalized_url, site)
 
 
 if __name__ == "__main__":
