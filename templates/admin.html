@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>视频下载记录管理</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600&display=swap">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --text: #1a1f36;
+      --muted: #667085;
+      --border: #dbe1ea;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --error: #dc2626;
+      --warning: #d97706;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    input, button, select, textarea { font-family: inherit; }
+
+    body {
+      font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .wrap { width: 100%; max-width: 1100px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(16, 24, 40, 0.05);
+      margin-bottom: 16px;
+    }
+
+    h1 { font-size: 24px; margin-bottom: 4px; }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .header-row p { color: var(--muted); line-height: 1.6; font-size: 14px; }
+
+    a.back-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    a.back-link:hover { text-decoration: underline; }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 16px;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 200px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--primary);
+      color: #fff;
+    }
+
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .btn-outline {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-outline:hover { background: var(--bg); }
+
+    .btn-danger {
+      background: var(--error);
+      color: #fff;
+    }
+
+    .btn-danger:hover { background: #b91c1c; }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .btn-success:hover { background: #15803d; }
+
+    .tag-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      transition: all 0.15s;
+    }
+
+    .tag-chip:hover { border-color: var(--primary); color: var(--primary); }
+    .tag-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .tag-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #f0f4ff;
+      color: var(--primary);
+      white-space: nowrap;
+    }
+
+    .tag-mini .tag-remove {
+      cursor: pointer;
+      opacity: 0.6;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .tag-mini .tag-remove:hover { opacity: 1; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      margin-top: 16px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 8px;
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 2px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 12px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .platform-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .platform-douyin { background: #fff1f2; color: #e11d48; }
+    .platform-bilibili { background: #eff6ff; color: #2563eb; }
+    .platform-youtube { background: #fef2f2; color: #dc2626; }
+    .platform-generic { background: #f3f4f6; color: #6b7280; }
+
+    .status-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .status-success { background: #f0fdf4; color: var(--success); }
+    .status-failed { background: #fef2f2; color: var(--error); }
+    .status-pending { background: #fefce8; color: var(--warning); }
+    .status-downloading { background: #eff6ff; color: var(--primary); }
+
+    .url-cell {
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .title-cell {
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tags-cell { min-width: 140px; }
+
+    .tags-display {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      cursor: pointer;
+      min-height: 24px;
+      align-items: center;
+    }
+
+    .tags-edit {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .tags-edit input {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 12px;
+      width: 80px;
+      outline: none;
+    }
+
+    .tags-edit input:focus {
+      border-color: var(--primary);
+    }
+
+    .tags-edit-actions {
+      display: flex;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .actions-cell {
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .pagination-btns {
+      display: flex;
+      gap: 8px;
+    }
+
+    .export-btns {
+      display: flex;
+      gap: 8px;
+    }
+
+    .time-cell {
+      white-space: nowrap;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 768px) {
+      .toolbar { flex-direction: column; }
+      .search-input { min-width: 100%; }
+      table { font-size: 12px; }
+      th, td { padding: 8px 4px; }
+      .url-cell { max-width: 120px; }
+      .title-cell { max-width: 100px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <div class="header-row">
+        <div>
+          <h1>视频下载记录管理</h1>
+          <p>查看所有视频下载记录，管理标签，搜索和导出数据。</p>
+        </div>
+        <a href="/" class="back-link">返回首页</a>
+      </div>
+
+      <div class="toolbar">
+        <input id="searchInput" class="search-input" type="text" placeholder="搜索标题、链接或标签...">
+        <div class="export-btns">
+          <button class="btn-outline btn-sm" id="exportCsvBtn">导出 CSV</button>
+          <button class="btn-outline btn-sm" id="exportJsonBtn">导出 JSON</button>
+        </div>
+      </div>
+
+      <div id="tagBar" class="tag-bar"></div>
+    </section>
+
+    <section class="card" style="padding: 0 0 8px 0; overflow-x: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>标题</th>
+            <th>链接</th>
+            <th>平台</th>
+            <th>标签</th>
+            <th>状态</th>
+            <th>时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="recordsBody"></tbody>
+      </table>
+      <div id="emptyState" class="empty-state" hidden>暂无记录</div>
+    </section>
+
+    <div class="pagination">
+      <span id="pageInfo"></span>
+      <div class="pagination-btns">
+        <button id="prevBtn" class="btn-outline btn-sm" disabled>上一页</button>
+        <button id="nextBtn" class="btn-outline btn-sm" disabled>下一页</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const searchInput = document.getElementById('searchInput');
+    const tagBar = document.getElementById('tagBar');
+    const recordsBody = document.getElementById('recordsBody');
+    const emptyState = document.getElementById('emptyState');
+    const pageInfo = document.getElementById('pageInfo');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+    const exportJsonBtn = document.getElementById('exportJsonBtn');
+
+    let currentPage = 1;
+    let currentTag = '';
+    let currentSearch = '';
+    let totalPages = 1;
+    let editingRecordId = null;
+    let debounceTimer = null;
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '-';
+      try {
+        const d = new Date(iso);
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      } catch(e) {
+        return iso;
+      }
+    }
+
+    function truncate(s, max) {
+      if (!s) return '';
+      return s.length > max ? s.slice(0, max) + '...' : s;
+    }
+
+    function platformClass(p) {
+      const map = { douyin: 'platform-douyin', bilibili: 'platform-bilibili', youtube: 'platform-youtube' };
+      return map[p] || 'platform-generic';
+    }
+
+    function statusClass(s) {
+      const map = { success: 'status-success', failed: 'status-failed', pending: 'status-pending', downloading: 'status-downloading' };
+      return map[s] || 'status-pending';
+    }
+
+    function statusLabel(s) {
+      const map = { success: '成功', failed: '失败', pending: '等待中', downloading: '下载中' };
+      return map[s] || s;
+    }
+
+    function buildTagChips(tags, recordId) {
+      if (!tags || !tags.length) return '<span style="color:var(--muted);font-size:12px;">无标签</span>';
+      return tags.map(t =>
+        `<span class="tag-mini">${escapeHtml(t)}</span>`
+      ).join('');
+    }
+
+    function buildEditableTags(tags, recordId) {
+      const chips = (tags || []).map(t =>
+        `<span class="tag-mini">${escapeHtml(t)}<span class="tag-remove" data-tag="${escapeHtml(t)}" data-id="${recordId}">&times;</span></span>`
+      ).join('');
+      return `
+        <div class="tags-edit" data-id="${recordId}">
+          ${chips}
+          <input type="text" placeholder="新标签" data-id="${recordId}" class="tag-add-input">
+          <div class="tags-edit-actions">
+            <button class="btn-success btn-sm tag-save-btn" data-id="${recordId}">保存</button>
+            <button class="btn-outline btn-sm tag-cancel-btn" data-id="${recordId}">取消</button>
+          </div>
+        </div>`;
+    }
+
+    function getEditTags(recordId) {
+      const container = document.querySelector(`.tags-edit[data-id="${recordId}"]`);
+      if (!container) return [];
+      const chips = container.querySelectorAll('.tag-mini');
+      return Array.from(chips).map(c => {
+        const rm = c.querySelector('.tag-remove');
+        return rm ? rm.dataset.tag : c.textContent.trim();
+      }).filter(Boolean);
+    }
+
+    function renderTagBar(allTags) {
+      let html = `<span class="tag-chip ${!currentTag ? 'active' : ''}" data-tag="">全部</span>`;
+      (allTags || []).forEach(t => {
+        html += `<span class="tag-chip ${currentTag === t ? 'active' : ''}" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`;
+      });
+      tagBar.innerHTML = html;
+    }
+
+    function renderRecords(records) {
+      if (!records || !records.length) {
+        recordsBody.innerHTML = '';
+        emptyState.hidden = false;
+        return;
+      }
+      emptyState.hidden = true;
+      recordsBody.innerHTML = records.map(r => {
+        const tags = Array.isArray(r.tags) ? r.tags : [];
+        const isEditing = editingRecordId === r.id;
+        const tagsHtml = isEditing
+          ? buildEditableTags(tags, r.id)
+          : `<div class="tags-display" data-id="${r.id}">${buildTagChips(tags, r.id)}</div>`;
+
+        return `<tr data-record-id="${r.id}">
+          <td class="title-cell" title="${escapeHtml(r.title || '')}">${escapeHtml(r.title || '-')}</td>
+          <td class="url-cell" title="${escapeHtml(r.url)}">${escapeHtml(truncate(r.url, 40))}</td>
+          <td><span class="platform-badge ${platformClass(r.platform)}">${escapeHtml(r.platform)}</span></td>
+          <td class="tags-cell">${tagsHtml}</td>
+          <td><span class="status-badge ${statusClass(r.status)}">${statusLabel(r.status)}</span></td>
+          <td class="time-cell">${formatTime(r.created_at)}</td>
+          <td class="actions-cell"><button class="btn-danger btn-sm delete-btn" data-id="${r.id}">删除</button></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function renderPagination(total, page, pages) {
+      totalPages = pages;
+      pageInfo.textContent = total > 0 ? `共 ${total} 条记录，第 ${page}/${pages} 页` : '';
+      prevBtn.disabled = page <= 1;
+      nextBtn.disabled = page >= pages;
+    }
+
+    function buildExportUrl(format) {
+      const params = new URLSearchParams({ format });
+      if (currentTag) params.set('tag', currentTag);
+      if (currentSearch) params.set('search', currentSearch);
+      return '/api/admin/export?' + params.toString();
+    }
+
+    async function loadRecords() {
+      const params = new URLSearchParams({
+        page: currentPage,
+        per_page: 20,
+        sort: 'created_at_desc',
+      });
+      if (currentTag) params.set('tag', currentTag);
+      if (currentSearch) params.set('search', currentSearch);
+
+      try {
+        const resp = await fetch('/api/admin/records?' + params.toString());
+        const data = await resp.json();
+        renderTagBar(data.all_tags);
+        renderRecords(data.records);
+        renderPagination(data.total, data.page, data.total_pages);
+      } catch(e) {
+        recordsBody.innerHTML = '';
+        emptyState.hidden = false;
+        emptyState.textContent = '加载失败: ' + e.message;
+      }
+    }
+
+    async function saveTags(recordId) {
+      const tags = getEditTags(recordId);
+      const input = document.querySelector(`.tag-add-input[data-id="${recordId}"]`);
+      if (input && input.value.trim()) {
+        tags.push(input.value.trim());
+      }
+
+      try {
+        const resp = await fetch(`/api/admin/records/${recordId}/tags`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tags }),
+        });
+        if (!resp.ok) {
+          const err = await resp.json();
+          alert(err.error || '保存失败');
+          return;
+        }
+      } catch(e) {
+        alert('请求失败: ' + e.message);
+        return;
+      }
+
+      editingRecordId = null;
+      await loadRecords();
+    }
+
+    async function deleteRecord(recordId) {
+      if (!confirm('确定要删除这条记录吗？')) return;
+
+      try {
+        const resp = await fetch(`/api/admin/records/${recordId}`, { method: 'DELETE' });
+        if (!resp.ok) {
+          const err = await resp.json();
+          alert(err.error || '删除失败');
+          return;
+        }
+      } catch(e) {
+        alert('请求失败: ' + e.message);
+        return;
+      }
+
+      await loadRecords();
+    }
+
+    searchInput.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        currentSearch = searchInput.value.trim();
+        currentPage = 1;
+        loadRecords();
+      }, 300);
+    });
+
+    tagBar.addEventListener('click', (e) => {
+      const chip = e.target.closest('.tag-chip');
+      if (!chip) return;
+      currentTag = chip.dataset.tag || '';
+      currentPage = 1;
+      loadRecords();
+    });
+
+    prevBtn.addEventListener('click', () => {
+      if (currentPage > 1) { currentPage--; loadRecords(); }
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentPage < totalPages) { currentPage++; loadRecords(); }
+    });
+
+    exportCsvBtn.addEventListener('click', () => { window.open(buildExportUrl('csv')); });
+    exportJsonBtn.addEventListener('click', () => { window.open(buildExportUrl('json')); });
+
+    document.addEventListener('click', (e) => {
+      const tagsDisplay = e.target.closest('.tags-display');
+      if (tagsDisplay) {
+        editingRecordId = parseInt(tagsDisplay.dataset.id, 10);
+        loadRecords();
+        return;
+      }
+
+      const cancelBtn = e.target.closest('.tag-cancel-btn');
+      if (cancelBtn) {
+        editingRecordId = null;
+        loadRecords();
+        return;
+      }
+
+      const saveBtn = e.target.closest('.tag-save-btn');
+      if (saveBtn) {
+        saveTags(parseInt(saveBtn.dataset.id, 10));
+        return;
+      }
+
+      const removeBtn = e.target.closest('.tag-remove');
+      if (removeBtn) {
+        removeBtn.closest('.tag-mini').remove();
+        return;
+      }
+
+      const deleteBtn = e.target.closest('.delete-btn');
+      if (deleteBtn) {
+        deleteRecord(parseInt(deleteBtn.dataset.id, 10));
+        return;
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.classList.contains('tag-add-input') && (e.key === 'Enter' || e.key === ',')) {
+        e.preventDefault();
+        const val = e.target.value.replace(',', '').trim();
+        if (!val) return;
+        const container = e.target.closest('.tags-edit');
+        const chip = document.createElement('span');
+        chip.className = 'tag-mini';
+        chip.innerHTML = `${escapeHtml(val)}<span class="tag-remove" data-tag="${escapeHtml(val)}" data-id="${container.dataset.id}">&times;</span>`;
+        container.insertBefore(chip, e.target);
+        e.target.value = '';
+      }
+    });
+
+    loadRecords();
+  </script>
+</body>
+</html>
