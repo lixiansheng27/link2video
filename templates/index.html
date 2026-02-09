@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>视频链接下载器</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600&display=swap">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --text: #1a1f36;
+      --muted: #667085;
+      --border: #dbe1ea;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --error: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+    input, button, select, textarea { font-family: inherit; }
+
+    body {
+      margin: 0;
+      font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans CJK SC", "Microsoft Yahei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 860px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(16, 24, 40, 0.05);
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    input[type="url"] {
+      flex: 1;
+      min-width: 260px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    input[type="url"]:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: #334155;
+    }
+
+    .btn-secondary:hover {
+      background: #1e293b;
+    }
+
+    .status {
+      margin-top: 10px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .status.success { color: var(--success); }
+    .status.error { color: var(--error); }
+
+    .meta {
+      margin-top: 8px;
+      font-size: 14px;
+      color: var(--muted);
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .file-list {
+      margin-top: 12px;
+      border-top: 1px dashed var(--border);
+      padding-top: 12px;
+    }
+
+    .file-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 14px;
+    }
+
+    .file-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .file-item a {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .help {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .cookie-row {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cookie-status {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .cookie-status.success {
+      color: var(--success);
+    }
+
+    .cookie-status.error {
+      color: var(--error);
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <h1>视频链接下载器（Web）</h1>
+      <p>输入视频链接或完整分享文案（如抖音分享口令文本），后端会自动提取链接并下载，完成后可直接下载生成文件。</p>
+
+      <div class="form-row">
+        <input id="urlInput" type="text" placeholder="粘贴视频链接或完整分享文案，例如 ... https://v.douyin.com/... 复制此链接..." />
+        <button id="startBtn">开始下载</button>
+      </div>
+      <div class="cookie-row">
+        <button id="cookieBtn" class="btn-secondary" type="button">导入 cookies.txt</button>
+        <input id="cookieFileInput" type="file" accept=".txt,text/plain" hidden />
+        <div id="cookieStatus" class="cookie-status">cookies 状态：未检测</div>
+      </div>
+      <div class="help">提示：抖音解析依赖 Playwright 浏览器内核（需已安装）。</div>
+
+      <div id="statusText" class="status">等待输入链接。</div>
+      <div id="meta" class="meta" hidden></div>
+
+      <div id="fileList" class="file-list" hidden></div>
+    </section>
+  </main>
+
+  <script>
+    const urlInput = document.getElementById('urlInput');
+    const startBtn = document.getElementById('startBtn');
+    const cookieBtn = document.getElementById('cookieBtn');
+    const cookieFileInput = document.getElementById('cookieFileInput');
+    const cookieStatus = document.getElementById('cookieStatus');
+    const statusText = document.getElementById('statusText');
+    const meta = document.getElementById('meta');
+    const fileList = document.getElementById('fileList');
+
+    let pollingTimer = null;
+
+    function setStatus(message, type = '') {
+      statusText.textContent = message;
+      statusText.className = `status ${type}`.trim();
+    }
+
+    function clearResult() {
+      meta.hidden = true;
+      meta.innerHTML = '';
+      fileList.hidden = true;
+      fileList.innerHTML = '';
+    }
+
+    function renderMeta(result) {
+      const metadata = result?.metadata || {};
+      const parts = [];
+      if (metadata.title) parts.push(`<span>标题：${escapeHtml(metadata.title)}</span>`);
+      if (metadata.author) parts.push(`<span>作者：${escapeHtml(metadata.author)}</span>`);
+      if (metadata.duration) parts.push(`<span>时长：${Number(metadata.duration)} 秒</span>`);
+      if (!parts.length) return;
+
+      meta.innerHTML = parts.join('');
+      meta.hidden = false;
+    }
+
+    function renderFiles(result) {
+      const files = result?.files || [];
+      if (!files.length) {
+        fileList.hidden = false;
+        fileList.innerHTML = '<div class="file-item">没有可下载文件</div>';
+        return;
+      }
+
+      const html = files.map((file) => {
+        const name = escapeHtml(file.path || 'unknown');
+        const type = escapeHtml(file.type || 'file');
+        const size = Number(file.size || 0);
+        const sizeText = size > 0 ? `${(size / 1024 / 1024).toFixed(2)} MB` : '-';
+        const url = file.download_url || '#';
+        return `
+          <div class="file-item">
+            <div>${type} · ${name} · ${sizeText}</div>
+            <a href="${url}" target="_blank" rel="noopener">下载</a>
+          </div>
+        `;
+      }).join('');
+
+      fileList.innerHTML = html;
+      fileList.hidden = false;
+    }
+
+    function stopPolling() {
+      if (pollingTimer) {
+        clearTimeout(pollingTimer);
+        pollingTimer = null;
+      }
+    }
+
+    function setCookieStatus(message, type = '') {
+      cookieStatus.textContent = message;
+      cookieStatus.className = `cookie-status ${type}`.trim();
+    }
+
+    async function refreshCookieStatus() {
+      try {
+        const resp = await fetch('/api/cookies');
+        const data = await resp.json();
+        if (!resp.ok) {
+          setCookieStatus(`cookies 状态读取失败：${data.error || '未知错误'}`, 'error');
+          return;
+        }
+
+        if (!data.exists) {
+          setCookieStatus('cookies 状态：未上传', '');
+          return;
+        }
+
+        const size = Number(data.size || 0);
+        const kb = (size / 1024).toFixed(1);
+        setCookieStatus(`cookies 已就绪（${kb} KB，更新于 ${data.updated_at || '-'})`, 'success');
+      } catch (err) {
+        setCookieStatus(`cookies 状态读取异常：${err.message}`, 'error');
+      }
+    }
+
+    async function uploadCookiesFile(file) {
+      if (!file) return;
+
+      cookieBtn.disabled = true;
+      setCookieStatus('正在上传 cookies.txt ...');
+
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const resp = await fetch('/api/cookies', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await resp.json();
+
+        if (!resp.ok) {
+          setCookieStatus(`上传失败：${data.error || '未知错误'}`, 'error');
+          return;
+        }
+
+        setCookieStatus('cookies 上传成功', 'success');
+        await refreshCookieStatus();
+      } catch (err) {
+        setCookieStatus(`上传异常：${err.message}`, 'error');
+      } finally {
+        cookieBtn.disabled = false;
+        cookieFileInput.value = '';
+      }
+    }
+
+    async function pollJob(jobId) {
+      try {
+        const resp = await fetch(`/api/jobs/${jobId}`);
+        const data = await resp.json();
+
+        if (!resp.ok) {
+          setStatus(data.error || '查询任务失败', 'error');
+          startBtn.disabled = false;
+          return;
+        }
+
+        if (data.status === 'queued') {
+          setStatus(`任务 ${jobId} 已创建，排队中...`);
+          pollingTimer = setTimeout(() => pollJob(jobId), 1500);
+          return;
+        }
+
+        if (data.status === 'running') {
+          setStatus(`任务 ${jobId} 下载中...`);
+          pollingTimer = setTimeout(() => pollJob(jobId), 1500);
+          return;
+        }
+
+        if (data.status === 'success') {
+          setStatus('下载成功 ✅', 'success');
+          renderMeta(data.result || {});
+          renderFiles(data.result || {});
+          startBtn.disabled = false;
+          return;
+        }
+
+        setStatus(`下载失败：${data.error || '未知错误'}`, 'error');
+        if (data.result) {
+          renderMeta(data.result);
+          renderFiles(data.result);
+        }
+        startBtn.disabled = false;
+
+      } catch (err) {
+        setStatus(`请求异常：${err.message}`, 'error');
+        startBtn.disabled = false;
+      }
+    }
+
+    async function startDownload() {
+      const url = urlInput.value.trim();
+      clearResult();
+      stopPolling();
+
+      if (!url) {
+        setStatus('请先输入链接', 'error');
+        return;
+      }
+
+      startBtn.disabled = true;
+      setStatus('正在创建下载任务...');
+
+      try {
+        const resp = await fetch('/api/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+
+        const data = await resp.json();
+        if (!resp.ok) {
+          setStatus(`创建失败：${data.error || '未知错误'}`, 'error');
+          startBtn.disabled = false;
+          return;
+        }
+
+        setStatus(`任务已创建：${data.job_id}`);
+        pollJob(data.job_id);
+
+      } catch (err) {
+        setStatus(`请求异常：${err.message}`, 'error');
+        startBtn.disabled = false;
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    startBtn.addEventListener('click', startDownload);
+    cookieBtn.addEventListener('click', () => cookieFileInput.click());
+    cookieFileInput.addEventListener('change', () => {
+      const file = cookieFileInput.files && cookieFileInput.files[0];
+      uploadCookiesFile(file);
+    });
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        startDownload();
+      }
+    });
+
+    refreshCookieStatus();
+  </script>
+</body>
+</html>
