@@ -273,6 +273,27 @@
       cookieStatus.className = `cookie-status ${type}`.trim();
     }
 
+    function formatChinaTime(isoText) {
+      if (!isoText) return '-';
+      const date = new Date(isoText);
+      if (Number.isNaN(date.getTime())) return isoText;
+
+      const formatter = new Intl.DateTimeFormat('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+
+      const parts = formatter.formatToParts(date);
+      const valueMap = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+      return `${valueMap.year}-${valueMap.month}-${valueMap.day} ${valueMap.hour}:${valueMap.minute}:${valueMap.second} (UTC+8)`;
+    }
+
     async function refreshCookieStatus() {
       try {
         const resp = await fetch('/api/cookies');
@@ -289,7 +310,8 @@
 
         const size = Number(data.size || 0);
         const kb = (size / 1024).toFixed(1);
-        setCookieStatus(`cookies 已就绪（${kb} KB，更新于 ${data.updated_at || '-'})`, 'success');
+        const updatedAtText = formatChinaTime(data.updated_at);
+        setCookieStatus(`cookies 已就绪（${kb} KB，更新于 ${updatedAtText}）`, 'success');
       } catch (err) {
         setCookieStatus(`cookies 状态读取异常：${err.message}`, 'error');
       }
