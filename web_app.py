@@ -6,9 +6,9 @@ import subprocess
 import sys
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 
@@ -82,9 +82,10 @@ def build_file_links(job_id: str, result_payload: dict) -> dict:
         path = item.get("path")
         if not path:
             continue
+        encoded_path = quote(path, safe="")
         enhanced.append({
             **item,
-            "download_url": f"/api/files/{job_id}/{path}",
+            "download_url": f"/api/files/{job_id}/{encoded_path}",
         })
 
     result_payload["files"] = enhanced
@@ -208,7 +209,8 @@ def get_cookies_status():
         })
 
     stat = COOKIE_FILE_PATH.stat()
-    updated_at = datetime.utcfromtimestamp(stat.st_mtime).isoformat(timespec="seconds") + "Z"
+    china_tz = timezone(timedelta(hours=8))
+    updated_at = datetime.fromtimestamp(stat.st_mtime, tz=china_tz).strftime("%Y-%m-%d %H:%M:%S (UTC+8)")
     return jsonify({
         "exists": True,
         "path": "cookies.txt",
@@ -265,16 +267,36 @@ def get_download_file(job_id: str, filename: str):
     if not output_dir.exists():
         return jsonify({"error": "job not found"}), 404
 
-    file_path = output_dir / filename
-    try:
-        file_path.resolve().relative_to(output_dir.resolve())
-    except Exception:
-        return jsonify({"error": "invalid file path"}), 400
+    output_dir_resolved = output_dir.resolve()
 
-    if not file_path.exists() or not file_path.is_file():
-        return jsonify({"error": "file not found"}), 404
+    candidate_names = []
+    for name in (filename, unquote(filename)):
+        if name and name not in candidate_names:
+            candidate_names.append(name)
 
-    return send_from_directory(str(output_dir), filename, as_attachment=True)
+    for candidate in candidate_names:
+        file_path = output_dir / candidate
+        try:
+            file_path.resolve().relative_to(output_dir_resolved)
+        except Exception:
+            return jsonify({"error": "invalid file path"}), 400
+
+        if file_path.exists() and file_path.is_file():
+            return send_from_directory(str(output_dir), candidate, as_attachment=True)
+
+    # Backward-compatible fallback:
+    # old URLs with an unescaped '#' get truncated by browsers, leaving only a prefix.
+    prefix = candidate_names[0] if candidate_names else ""
+    if prefix:
+        prefix_matches = [
+            path.name
+            for path in output_dir.iterdir()
+            if path.is_file() and path.name.startswith(prefix)
+        ]
+        if len(prefix_matches) == 1:
+            return send_from_directory(str(output_dir), prefix_matches[0], as_attachment=True)
+
+    return jsonify({"error": "file not found"}), 404
 
 
 def parse_args():

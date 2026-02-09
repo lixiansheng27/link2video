@@ -235,7 +235,7 @@
       meta.hidden = false;
     }
 
-    function renderFiles(result) {
+    function renderFiles(result, jobId = '') {
       const files = result?.files || [];
       if (!files.length) {
         fileList.hidden = false;
@@ -248,7 +248,10 @@
         const type = escapeHtml(file.type || 'file');
         const size = Number(file.size || 0);
         const sizeText = size > 0 ? `${(size / 1024 / 1024).toFixed(2)} MB` : '-';
-        const url = file.download_url || '#';
+        let url = file.download_url || '#';
+        if (jobId && file.path) {
+          url = `/api/files/${jobId}/${encodeURIComponent(file.path)}`;
+        }
         return `
           <div class="file-item">
             <div>${type} · ${name} · ${sizeText}</div>
@@ -373,7 +376,7 @@
         if (data.status === 'success') {
           setStatus('下载成功 ✅', 'success');
           renderMeta(data.result || {});
-          renderFiles(data.result || {});
+          renderFiles(data.result || {}, data.job_id || '');
           startBtn.disabled = false;
           return;
         }
@@ -381,7 +384,7 @@
         setStatus(`下载失败：${data.error || '未知错误'}`, 'error');
         if (data.result) {
           renderMeta(data.result);
-          renderFiles(data.result);
+          renderFiles(data.result, data.job_id || '');
         }
         startBtn.disabled = false;
 
@@ -439,7 +442,7 @@
     startBtn.addEventListener('click', startDownload);
     cookieBtn.addEventListener('click', () => cookieFileInput.click());
     cookieFileInput.addEventListener('change', () => {
-      const file = cookieFileInput.files && cookieFileInput.files[0];
+      const file = cookieFileInput.files?.[0];
       uploadCookiesFile(file);
     });
     urlInput.addEventListener('keydown', (e) => {
