@@ -1,0 +1,26 @@
+{
+	"name": "link2video",
+	"version": "1.0.0",
+	"description": "这是一个基于 `yt-dlp` 和 `Playwright` 的命令行工具，可自动识别并下载来自多个短视频平台（如 **抖音**、**哔哩哔哩**、**YouTube** 等）的原始无水印视频。",
+	"main": "index.js",
+	"scripts": {
+		"test": "echo \"Error: no test specified\" && exit 1",
+		"lint": "biome check .",
+		"format": "biome format --write ."
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/WayneHu6/link2video.git"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"type": "commonjs",
+	"bugs": {
+		"url": "https://github.com/WayneHu6/link2video/issues"
+	},
+	"homepage": "https://github.com/WayneHu6/link2video#readme",
+	"devDependencies": {
+		"@biomejs/biome": "^2.3.14"
+	}
+}

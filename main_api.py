@@ -9,9 +9,11 @@ import json
 import os
 import argparse
 import re
+import time
 import yt_dlp
 import requests
 from pathlib import Path
+from datetime import datetime
 
 from input_parser import normalize_user_input_to_url
 
@@ -22,6 +24,188 @@ DOUYIN_MOBILE_UA = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) "
     "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 )
+
+
+def _utc_now_iso() -> str:
+    return datetime.utcnow().isoformat(timespec="seconds") + "Z"
+
+
+def _safe_int(value):
+    try:
+        if value is None:
+            return None
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_float(value):
+    try:
+        if value is None:
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = path.with_name(f".{path.name}.tmp")
+    with temp_path.open("w", encoding="utf-8") as file_obj:
+        json.dump(payload, file_obj, ensure_ascii=False)
+    temp_path.replace(path)
+
+
+def _filename_only(path_value) -> str | None:
+    if not path_value:
+        return None
+    try:
+        return Path(str(path_value)).name
+    except Exception:
+        return str(path_value)
+
+
+class ProgressReporter:
+    def __init__(self, progress_path: Path | None):
+        self.progress_path = progress_path
+        self._last_write_ts = 0.0
+        self._download_started_ts = None
+        self._state = {
+            "stage": "queued",
+            "status_text": "任务排队中",
+            "downloaded_bytes": 0,
+            "total_bytes": None,
+            "percent": 0.0,
+            "speed_bps": None,
+            "eta_seconds": None,
+            "file_name": None,
+            "updated_at": _utc_now_iso(),
+        }
+
+    @property
+    def enabled(self) -> bool:
+        return self.progress_path is not None
+
+    def emit(
+        self,
+        *,
+        stage: str | None = None,
+        status_text: str | None = None,
+        downloaded_bytes=None,
+        total_bytes=None,
+        percent=None,
+        speed_bps=None,
+        eta_seconds=None,
+        file_name: str | None = None,
+        force: bool = False,
+    ) -> None:
+        if not self.enabled:
+            return
+
+        if stage is not None:
+            self._state["stage"] = stage
+        if status_text is not None:
+            self._state["status_text"] = status_text
+
+        if downloaded_bytes is not None:
+            downloaded_num = _safe_int(downloaded_bytes)
+            if downloaded_num is not None and downloaded_num >= 0:
+                previous = self._state.get("downloaded_bytes")
+                self._state["downloaded_bytes"] = downloaded_num
+
+                if self._download_started_ts is None and downloaded_num > 0:
+                    self._download_started_ts = time.time()
+
+                if speed_bps is None and isinstance(previous, int) and downloaded_num > previous:
+                    elapsed = None
+                    if self._download_started_ts is not None:
+                        elapsed = max(time.time() - self._download_started_ts, 1e-6)
+                    if elapsed:
+                        self._state["speed_bps"] = downloaded_num / elapsed
+
+        if total_bytes is not None:
+            total_num = _safe_int(total_bytes)
+            self._state["total_bytes"] = total_num if total_num and total_num > 0 else None
+
+        if percent is not None:
+            percent_num = _safe_float(percent)
+            self._state["percent"] = round(max(0.0, min(100.0, percent_num)), 2) if percent_num is not None else None
+        else:
+            downloaded = self._state.get("downloaded_bytes")
+            total = self._state.get("total_bytes")
+            if isinstance(downloaded, int) and isinstance(total, int) and total > 0:
+                self._state["percent"] = round(max(0.0, min(100.0, downloaded * 100.0 / total)), 2)
+            elif stage == "success":
+                self._state["percent"] = 100.0
+            elif total is None and stage in {"queued", "running", "downloading", "finalizing"}:
+                self._state["percent"] = None
+
+        if speed_bps is not None:
+            speed_num = _safe_float(speed_bps)
+            self._state["speed_bps"] = max(0.0, speed_num) if speed_num is not None else None
+
+        if eta_seconds is not None:
+            eta_num = _safe_float(eta_seconds)
+            self._state["eta_seconds"] = max(0.0, eta_num) if eta_num is not None else None
+        elif self._state.get("speed_bps") and self._state.get("total_bytes") and self._state.get("downloaded_bytes") is not None:
+            remaining = self._state["total_bytes"] - self._state["downloaded_bytes"]
+            if remaining >= 0 and self._state["speed_bps"] > 0:
+                self._state["eta_seconds"] = remaining / self._state["speed_bps"]
+
+        if file_name is not None:
+            self._state["file_name"] = _filename_only(file_name)
+
+        self._state["updated_at"] = _utc_now_iso()
+
+        now_ts = time.time()
+        if not force and now_ts - self._last_write_ts < 0.2:
+            return
+
+        self._last_write_ts = now_ts
+        _atomic_write_json(self.progress_path, self._state)
+
+    def handle_ytdlp_progress(self, event: dict) -> None:
+        status = event.get("status")
+        if status == "downloading":
+            total_bytes = event.get("total_bytes") or event.get("total_bytes_estimate")
+            self.emit(
+                stage="downloading",
+                status_text="正在下载媒体文件",
+                downloaded_bytes=event.get("downloaded_bytes"),
+                total_bytes=total_bytes,
+                speed_bps=event.get("speed"),
+                eta_seconds=event.get("eta"),
+                file_name=event.get("filename"),
+            )
+            return
+
+        if status == "finished":
+            total_bytes = event.get("total_bytes") or event.get("total_bytes_estimate")
+            self.emit(
+                stage="finalizing",
+                status_text="下载完成，正在处理文件",
+                downloaded_bytes=event.get("downloaded_bytes"),
+                total_bytes=total_bytes,
+                percent=100.0,
+                file_name=event.get("filename"),
+                force=True,
+            )
+
+    def handle_external_progress(self, event: dict) -> None:
+        if not isinstance(event, dict):
+            return
+
+        self.emit(
+            stage=event.get("stage"),
+            status_text=event.get("status_text"),
+            downloaded_bytes=event.get("downloaded_bytes"),
+            total_bytes=event.get("total_bytes"),
+            percent=event.get("percent"),
+            speed_bps=event.get("speed_bps"),
+            eta_seconds=event.get("eta_seconds"),
+            file_name=event.get("file_name"),
+            force=bool(event.get("force", False)),
+        )
 
 
 def get_site(url: str) -> str:
@@ -201,7 +385,11 @@ def _collect_douyin_video_urls(video_data: dict) -> list[str]:
     return ordered
 
 
-def _download_douyin_video_from_urls(video_urls: list[str], output_path: Path) -> None:
+def _download_douyin_video_from_urls(
+    video_urls: list[str],
+    output_path: Path,
+    progress_reporter: ProgressReporter | None = None,
+) -> None:
     """尝试多个候选视频URL并下载"""
     last_error = "unknown"
     headers = {
@@ -220,12 +408,53 @@ def _download_douyin_video_from_urls(video_urls: list[str], output_path: Path) -
                     last_error = f"Unexpected content type: {content_type}"
                     continue
 
+                total_size_header = _safe_int(resp.headers.get("content-length"))
+                total_size = total_size_header if total_size_header and total_size_header > 0 else None
+                downloaded = 0
+                started_at = time.time()
+
+                if progress_reporter:
+                    progress_reporter.emit(
+                        stage="downloading",
+                        status_text="正在下载抖音视频",
+                        downloaded_bytes=0,
+                        total_bytes=total_size,
+                        file_name=output_path.name,
+                        force=True,
+                    )
+
                 with output_path.open("wb") as file_obj:
                     for chunk in resp.iter_content(chunk_size=1024 * 256):
                         if chunk:
                             file_obj.write(chunk)
+                            downloaded += len(chunk)
+                            if progress_reporter:
+                                elapsed = max(time.time() - started_at, 1e-6)
+                                speed = downloaded / elapsed
+                                eta = None
+                                if total_size and speed > 0:
+                                    eta = max(0.0, (total_size - downloaded) / speed)
+                                progress_reporter.emit(
+                                    stage="downloading",
+                                    status_text="正在下载抖音视频",
+                                    downloaded_bytes=downloaded,
+                                    total_bytes=total_size,
+                                    speed_bps=speed,
+                                    eta_seconds=eta,
+                                    file_name=output_path.name,
+                                )
 
                 if output_path.exists() and output_path.stat().st_size > 0:
+                    if progress_reporter:
+                        progress_reporter.emit(
+                            stage="finalizing",
+                            status_text="抖音视频下载完成，正在整理结果",
+                            downloaded_bytes=downloaded,
+                            total_bytes=total_size,
+                            percent=100.0,
+                            file_name=output_path.name,
+                            force=True,
+                        )
                     return
 
                 last_error = "Empty file downloaded"
@@ -235,8 +464,15 @@ def _download_douyin_video_from_urls(video_urls: list[str], output_path: Path) -
     raise Exception(f"Failed to download video from all candidate URLs: {last_error}")
 
 
-def handle_douyin_mobile_share_download(url: str, output_dir: str) -> dict:
+def handle_douyin_mobile_share_download(
+    url: str,
+    output_dir: str,
+    progress_reporter: ProgressReporter | None = None,
+) -> dict:
     """通过 iesdouyin 移动页提取视频信息并下载"""
+    if progress_reporter:
+        progress_reporter.emit(stage="running", status_text="正在解析抖音链接", force=True)
+
     video_id = _resolve_douyin_video_id(url)
     if not video_id:
         raise Exception("Failed to resolve Douyin video id from URL")
@@ -268,7 +504,7 @@ def handle_douyin_mobile_share_download(url: str, output_dir: str) -> dict:
     safe_title = _sanitize_filename(title or f"douyin_{video_id}")
     output_path = _next_available_path(Path(output_dir) / f"{safe_title[:80]}_{video_id}.mp4")
 
-    _download_douyin_video_from_urls(video_urls, output_path)
+    _download_douyin_video_from_urls(video_urls, output_path, progress_reporter=progress_reporter)
 
     cover_url = ((video_data.get("cover") or {}).get("url_list") or [""])[0]
     return {
@@ -280,8 +516,15 @@ def handle_douyin_mobile_share_download(url: str, output_dir: str) -> dict:
     }
 
 
-def handle_douyin_download(url: str, output_dir: str) -> dict:
+def handle_douyin_download(
+    url: str,
+    output_dir: str,
+    progress_reporter: ProgressReporter | None = None,
+) -> dict:
     """处理抖音下载（尝试使用专用解析器）"""
+    if progress_reporter:
+        progress_reporter.emit(stage="running", status_text="正在解析抖音视频信息", force=True)
+
     try:
         from process.douyin import handle_aweme_download
         from process.result import Result
@@ -306,9 +549,15 @@ def handle_douyin_download(url: str, output_dir: str) -> dict:
             cover=True,
             avatar=False,
             resjson=False,
-            folderstyle=False
+            folderstyle=False,
+            progress_callback=progress_reporter.handle_external_progress if progress_reporter else None,
         )
+        if progress_reporter:
+            progress_reporter.emit(stage="downloading", status_text="正在下载抖音媒体文件", force=True)
         dl.userDownload(awemeList=[data], savePath=output_dir)
+
+        if progress_reporter:
+            progress_reporter.emit(stage="finalizing", status_text="下载完成，正在整理结果", force=True)
 
         return {
             "title": data.get("desc", ""),
@@ -320,19 +569,22 @@ def handle_douyin_download(url: str, output_dir: str) -> dict:
     except Exception as e:
         print(f"Douyin parser failed: {e}, trying mobile-share parser", file=sys.stderr)
         try:
-            return handle_douyin_mobile_share_download(url, output_dir)
+            return handle_douyin_mobile_share_download(url, output_dir, progress_reporter=progress_reporter)
         except Exception as mobile_err:
             # 如果移动页解析也失败，再回退到 yt-dlp
             print(
                 f"Douyin mobile-share parser failed: {mobile_err}, falling back to yt-dlp",
                 file=sys.stderr,
             )
-            return handle_ytdlp_download(url, output_dir, platform="douyin")
+            return handle_ytdlp_download(url, output_dir, platform="douyin", progress_reporter=progress_reporter)
 
 
-def _build_ytdlp_options(output_dir: str) -> dict:
+def _build_ytdlp_options(
+    output_dir: str,
+    progress_reporter: ProgressReporter | None = None,
+) -> dict:
     """构建 yt-dlp 基础参数"""
-    return {
+    options = {
         'outtmpl': os.path.join(output_dir, '%(title).100s.%(ext)s'),
         'quiet': True,
         'no_warnings': True,
@@ -345,6 +597,11 @@ def _build_ytdlp_options(output_dir: str) -> dict:
             'format': 'jpg',
         }],
     }
+
+    if progress_reporter:
+        options['progress_hooks'] = [progress_reporter.handle_ytdlp_progress]
+
+    return options
 
 
 def _extract_with_ytdlp(url: str, ydl_opts: dict) -> dict:
@@ -386,9 +643,17 @@ def _retry_douyin_with_browser_cookies(url: str, ydl_opts: dict) -> dict:
     )
 
 
-def handle_ytdlp_download(url: str, output_dir: str, platform: str = "generic") -> dict:
+def handle_ytdlp_download(
+    url: str,
+    output_dir: str,
+    platform: str = "generic",
+    progress_reporter: ProgressReporter | None = None,
+) -> dict:
     """使用 yt-dlp 下载"""
-    ydl_opts = _build_ytdlp_options(output_dir)
+    if progress_reporter:
+        progress_reporter.emit(stage="running", status_text="正在准备下载任务", force=True)
+
+    ydl_opts = _build_ytdlp_options(output_dir, progress_reporter=progress_reporter)
 
     if COOKIE_FILE_PATH.exists() and COOKIE_FILE_PATH.is_file():
         ydl_opts['cookiefile'] = str(COOKIE_FILE_PATH)
@@ -397,9 +662,14 @@ def handle_ytdlp_download(url: str, output_dir: str, platform: str = "generic") 
         info_dict = _extract_with_ytdlp(url, ydl_opts)
     except Exception as err:
         if platform == "douyin" and _is_douyin_fresh_cookie_error(err):
+            if progress_reporter:
+                progress_reporter.emit(stage="running", status_text="cookies 失效，尝试从浏览器读取", force=True)
             info_dict = _retry_douyin_with_browser_cookies(url, ydl_opts)
         else:
             raise
+
+    if progress_reporter:
+        progress_reporter.emit(stage="finalizing", status_text="下载完成，正在整理结果", force=True)
 
     return {
         "title": info_dict.get("title", ""),
@@ -415,11 +685,17 @@ def main():
     parser.add_argument('url', help='Video URL or share text to download')
     parser.add_argument('--output-dir', required=True, help='Output directory')
     parser.add_argument('--output-json', required=True, help='Output JSON file path')
+    parser.add_argument('--progress-json', default='', help='Optional progress JSON file path')
     parser.add_argument('--action', default='download', choices=['parse', 'download'])
     args = parser.parse_args()
 
+    progress_path = Path(args.progress_json).resolve() if args.progress_json else None
+    reporter = ProgressReporter(progress_path)
+    reporter.emit(stage="running", status_text="任务启动中", downloaded_bytes=0, force=True)
+
     normalized_url = normalize_user_input_to_url(args.url)
     if not normalized_url:
+        reporter.emit(stage="error", status_text="输入无效：未找到可下载链接", force=True)
         result = {
             "url": args.url,
             "platform": "unknown",
@@ -446,11 +722,12 @@ def main():
         os.makedirs(args.output_dir, exist_ok=True)
 
         platform = get_site(normalized_url)
+        reporter.emit(stage="running", status_text=f"已识别平台：{platform}", force=True)
 
         if platform == "douyin":
-            info = handle_douyin_download(normalized_url, args.output_dir)
+            info = handle_douyin_download(normalized_url, args.output_dir, progress_reporter=reporter)
         else:
-            info = handle_ytdlp_download(normalized_url, args.output_dir, platform=platform)
+            info = handle_ytdlp_download(normalized_url, args.output_dir, platform=platform, progress_reporter=reporter)
 
         result["metadata"] = {
             "title": info.get("title"),
@@ -459,11 +736,13 @@ def main():
             "cover": info.get("cover_url")
         }
         result["files"] = info.get("files", [])
+        reporter.emit(stage="success", status_text="下载成功", percent=100.0, force=True)
 
     except Exception as e:
         result["status"] = "error"
         result["error"] = str(e)
         print(f"Error: {e}", file=sys.stderr)
+        reporter.emit(stage="error", status_text=f"下载失败：{e}", force=True)
 
     # 输出 JSON 到文件
     with open(args.output_json, 'w', encoding='utf-8') as f:

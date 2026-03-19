@@ -1,0 +1,34 @@
+# Python 虚拟环境
+.venv/
+.venv-linux/
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# Node
+node_modules/
+
+# 下载目录
+downloads/
+
+# 数据库
+data/
+
+# IDE
+.idea/
+
+# AI 工具缓存
+.ace-tool/
+.autodev/
+.omc/
+.omx/
+.claude/
+.golutra/
+
+# 其他
+nul
+debug_output.txt
+*.bak.*
+cookies.txt

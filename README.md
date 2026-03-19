@@ -72,6 +72,49 @@ http://127.0.0.1:8000
 
 ---
 
+### 4️⃣ Docker 部署
+
+项目已提供 `Dockerfile` 和 `docker-compose.yml`。
+
+#### 使用 Docker Compose（推荐）
+
+```bash
+docker compose up -d --build
+```
+
+启动后访问：
+
+```text
+http://127.0.0.1:8000
+```
+
+默认已挂载以下目录用于持久化：
+
+- `./downloads` → `/app/downloads`
+- `./data` → `/app/data`
+
+停止服务：
+
+```bash
+docker compose down
+```
+
+#### 使用 Docker 命令
+
+```bash
+docker build -t link2video:latest .
+docker run -d \
+  --name link2video-app \
+  -p 8000:8000 \
+  -v "$(pwd)/downloads:/app/downloads" \
+  -v "$(pwd)/data:/app/data" \
+  link2video:latest
+```
+
+> 若你需要在容器中复用本地 `cookies.txt`，可在 `docker-compose.yml` 中自行增加文件挂载（确保宿主机文件已存在）。
+
+---
+
 ## 📂 下载路径说明
 
 所有下载内容将保存在：

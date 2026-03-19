@@ -3,127 +3,546 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>视频链接下载器</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600&display=swap">
+  <title>Link2Video - 视频链接下载器</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
   <style>
     :root {
-      color-scheme: light;
-      --bg: #f6f8fc;
-      --card: #ffffff;
-      --text: #1a1f36;
-      --muted: #667085;
-      --border: #dbe1ea;
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --success: #16a34a;
-      --error: #dc2626;
+      --bg-deep: #0a0e17;
+      --bg-mid: #0f1520;
+      --bg-card: rgba(15, 23, 42, 0.75);
+      --bg-card-hover: rgba(20, 30, 55, 0.85);
+      --border-dim: rgba(56, 189, 248, 0.08);
+      --border-glow: rgba(56, 189, 248, 0.25);
+      --border-accent: rgba(56, 189, 248, 0.5);
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --text-dim: #64748b;
+      --cyan: #22d3ee;
+      --cyan-dim: rgba(34, 211, 238, 0.15);
+      --blue: #3b82f6;
+      --blue-glow: rgba(59, 130, 246, 0.4);
+      --purple: #a78bfa;
+      --green: #34d399;
+      --green-dim: rgba(52, 211, 153, 0.15);
+      --red: #f87171;
+      --red-dim: rgba(248, 113, 113, 0.15);
+      --yellow: #fbbf24;
     }
 
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     input, button, select, textarea { font-family: inherit; }
 
     body {
-      margin: 0;
-      font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans CJK SC", "Microsoft Yahei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
+      font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-deep);
+      color: var(--text-primary);
       min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── animated grid background ── */
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .bg-grid::before {
+      content: '';
+      position: absolute;
+      inset: -50%;
+      background-image:
+        linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+      background-size: 60px 60px;
+      animation: grid-drift 20s linear infinite;
+    }
+
+    .bg-grid::after {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(ellipse 600px 400px at 50% 0%, rgba(56, 189, 248, 0.06), transparent 70%),
+                  radial-gradient(ellipse 400px 300px at 80% 50%, rgba(139, 92, 246, 0.04), transparent 60%);
+      animation: aurora 15s ease-in-out infinite alternate;
+    }
+
+    @keyframes grid-drift {
+      0% { transform: translate(0, 0); }
+      100% { transform: translate(60px, 60px); }
+    }
+
+    @keyframes aurora {
+      0% { opacity: 0.6; transform: scale(1) translateY(0); }
+      100% { opacity: 1; transform: scale(1.1) translateY(-30px); }
+    }
+
+    /* ── layout ── */
+    .app-container {
+      position: relative;
+      z-index: 1;
       display: flex;
-      justify-content: center;
-      padding: 32px 16px;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px 60px;
+      min-height: 100vh;
     }
 
     .wrap {
       width: 100%;
-      max-width: 860px;
+      max-width: 880px;
     }
 
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
+    /* ── header ── */
+    .app-header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .logo-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .logo-icon {
+      width: 44px;
+      height: 44px;
       border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 8px 24px rgba(16, 24, 40, 0.05);
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.3);
+      position: relative;
+    }
+
+    .logo-icon svg {
+      width: 24px;
+      height: 24px;
+      fill: none;
+      stroke: white;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .logo-text {
+      font-size: 28px;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--cyan), var(--blue), var(--purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    .app-header p {
+      color: var(--text-secondary);
+      font-size: 14px;
+      line-height: 1.8;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    /* ── glass card ── */
+    .card {
+      background: var(--bg-card);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-dim);
+      border-radius: 16px;
+      padding: 24px;
       margin-bottom: 16px;
+      position: relative;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
     }
 
-    h1 {
-      margin: 0 0 8px;
-      font-size: 24px;
+    .card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 16px;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.1), transparent 40%, transparent 60%, rgba(139, 92, 246, 0.1));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
     }
 
-    p {
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.6;
+    .card:hover {
+      border-color: var(--border-glow);
+      box-shadow: 0 0 40px rgba(56, 189, 248, 0.05);
     }
 
-    .form-row {
+    .card-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--cyan);
+      margin-bottom: 16px;
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    .card-label .dot {
+      width: 6px;
+      height: 6px;
+      background: var(--cyan);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--cyan);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* ── input area ── */
+    .input-group {
       display: flex;
       gap: 10px;
-      margin-top: 14px;
       flex-wrap: wrap;
     }
 
-    input[type="url"] {
+    .url-input-wrap {
       flex: 1;
       min-width: 260px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
+      position: relative;
+    }
+
+    .url-input-wrap input {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border-dim);
+      border-radius: 12px;
+      padding: 14px 16px;
       font-size: 14px;
+      color: var(--text-primary);
       outline: none;
+      transition: all 0.3s ease;
     }
 
-    input[type="url"]:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    .url-input-wrap input::placeholder {
+      color: var(--text-dim);
     }
 
-    button {
+    .url-input-wrap input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.1), 0 0 20px rgba(34, 211, 238, 0.05);
+      background: rgba(15, 23, 42, 0.8);
+    }
+
+    /* ── buttons ── */
+    .btn-primary {
       border: none;
-      border-radius: 10px;
-      background: var(--primary);
-      color: #fff;
-      padding: 12px 16px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #0f172a;
+      padding: 14px 24px;
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+      white-space: nowrap;
     }
 
-    button:hover { background: var(--primary-hover); }
-    button:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn-primary::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, transparent, rgba(255,255,255,0.2), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.5s ease;
+    }
+
+    .btn-primary:hover::before {
+      transform: translateX(100%);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 0 30px rgba(34, 211, 238, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .btn-primary:disabled::before {
+      display: none;
+    }
 
     .btn-secondary {
-      background: #334155;
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.5);
+      color: var(--text-secondary);
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
     }
 
     .btn-secondary:hover {
-      background: #1e293b;
+      border-color: var(--border-glow);
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text-primary);
     }
 
-    .status {
-      margin-top: 10px;
-      font-size: 14px;
-      color: var(--muted);
+    .btn-secondary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
 
-    .status.success { color: var(--success); }
-    .status.error { color: var(--error); }
-
-    .meta {
-      margin-top: 8px;
-      font-size: 14px;
-      color: var(--muted);
+    /* ── cookie section ── */
+    .cookie-section {
       display: flex;
-      gap: 16px;
+      align-items: center;
+      gap: 12px;
       flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(56, 189, 248, 0.05);
     }
 
-    .file-list {
+    .cookie-status {
+      font-size: 12px;
+      font-family: "JetBrains Mono", monospace;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cookie-status::before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .cookie-status.success {
+      color: var(--green);
+    }
+
+    .cookie-status.success::before {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+
+    .cookie-status.error {
+      color: var(--red);
+    }
+
+    .cookie-status.error::before {
+      background: var(--red);
+      box-shadow: 0 0 6px var(--red);
+    }
+
+    .help-text {
+      font-size: 12px;
+      color: var(--text-dim);
       margin-top: 12px;
-      border-top: 1px dashed var(--border);
-      padding-top: 12px;
+      padding: 8px 12px;
+      background: rgba(56, 189, 248, 0.03);
+      border-radius: 8px;
+      border-left: 2px solid rgba(56, 189, 248, 0.15);
+    }
+
+    /* ── status text ── */
+    .status {
+      margin-top: 16px;
+      font-size: 13px;
+      font-family: "JetBrains Mono", monospace;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status::before {
+      content: '>';
+      color: var(--cyan);
+      opacity: 0.5;
+    }
+
+    .status.success {
+      color: var(--green);
+    }
+
+    .status.success::before {
+      color: var(--green);
+      opacity: 1;
+    }
+
+    .status.error {
+      color: var(--red);
+    }
+
+    .status.error::before {
+      color: var(--red);
+      opacity: 1;
+    }
+
+    /* ── progress ── */
+    .progress-box {
+      margin-top: 16px;
+      border: 1px solid var(--border-dim);
+      border-radius: 12px;
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.4);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .progress-box::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      opacity: 0.3;
+    }
+
+    .progress-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    .progress-percent {
+      font-family: "JetBrains Mono", monospace;
+      color: var(--cyan);
+      font-weight: 600;
+      font-size: 14px;
+      min-width: 56px;
+      text-align: right;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.8);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--blue));
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.4);
+      transition: width 0.3s ease;
+      position: relative;
+    }
+
+    .progress-bar::after {
+      content: '';
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 20px;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3));
+      border-radius: 999px;
+    }
+
+    .progress-bar.indeterminate {
+      width: 35%;
+      animation: progress-indeterminate 1.4s ease-in-out infinite;
+    }
+
+    @keyframes progress-indeterminate {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(320%); }
+    }
+
+    .progress-detail {
+      margin-top: 10px;
+      font-size: 12px;
+      font-family: "JetBrains Mono", monospace;
+      color: var(--text-dim);
+      line-height: 1.6;
+      word-break: break-all;
+    }
+
+    /* ── meta ── */
+    .meta {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      background: rgba(15, 23, 42, 0.3);
+      border-radius: 10px;
+      border: 1px solid var(--border-dim);
+    }
+
+    .meta span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .meta span::before {
+      content: '';
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--purple);
+    }
+
+    /* ── file list ── */
+    .file-list {
+      margin-top: 16px;
+    }
+
+    .file-list-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--green);
+      margin-bottom: 10px;
+      font-family: "JetBrains Mono", monospace;
     }
 
     .file-item {
@@ -131,73 +550,184 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      padding: 10px 0;
-      border-bottom: 1px dashed var(--border);
-      font-size: 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      background: rgba(15, 23, 42, 0.3);
+      transition: all 0.3s ease;
+    }
+
+    .file-item:hover {
+      border-color: var(--border-glow);
+      background: rgba(15, 23, 42, 0.5);
     }
 
     .file-item:last-child {
-      border-bottom: none;
-      padding-bottom: 0;
+      margin-bottom: 0;
     }
 
     .file-item a {
-      color: var(--primary);
+      color: var(--cyan);
       text-decoration: none;
       font-weight: 600;
-    }
-
-    .help {
       font-size: 13px;
-      color: var(--muted);
-      margin-top: 8px;
+      padding: 6px 14px;
+      border: 1px solid rgba(34, 211, 238, 0.2);
+      border-radius: 8px;
+      transition: all 0.3s ease;
+      white-space: nowrap;
+      font-family: "JetBrains Mono", monospace;
     }
 
-    .cookie-row {
-      margin-top: 10px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+    .file-item a:hover {
+      background: rgba(34, 211, 238, 0.1);
+      border-color: rgba(34, 211, 238, 0.4);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.15);
     }
 
-    .cookie-status {
-      font-size: 13px;
-      color: var(--muted);
+    /* ── footer ── */
+    .app-footer {
+      text-align: center;
+      margin-top: 40px;
+      font-size: 12px;
+      color: var(--text-dim);
+      font-family: "JetBrains Mono", monospace;
     }
 
-    .cookie-status.success {
-      color: var(--success);
+    .app-footer a {
+      color: var(--text-dim);
+      text-decoration: none;
+      transition: color 0.3s ease;
     }
 
-    .cookie-status.error {
-      color: var(--error);
+    .app-footer a:hover {
+      color: var(--cyan);
+    }
+
+    /* ── responsive ── */
+    @media (max-width: 640px) {
+      .app-container {
+        padding: 24px 12px 40px;
+      }
+
+      .logo-text {
+        font-size: 22px;
+      }
+
+      .card {
+        padding: 18px;
+        border-radius: 14px;
+      }
+
+      .input-group {
+        flex-direction: column;
+      }
+
+      .btn-primary {
+        width: 100%;
+        text-align: center;
+      }
+    }
+
+    /* ── spinner for loading state ── */
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loading-spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(34, 211, 238, 0.2);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+    }
+
+    /* ── scan-line decoration ── */
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.15), transparent);
+      animation: scan 4s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes scan {
+      0%, 100% { top: 0; opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      50% { top: 100%; }
     }
   </style>
 </head>
 <body>
-  <main class="wrap">
-    <section class="card">
-      <h1>视频链接下载器（Web）</h1>
-      <p>输入视频链接或完整分享文案（如抖音分享口令文本），后端会自动提取链接并下载，完成后可直接下载生成文件。</p>
+  <div class="bg-grid"></div>
 
-      <div class="form-row">
-        <input id="urlInput" type="text" placeholder="粘贴视频链接或完整分享文案，例如 ... https://v.douyin.com/... 复制此链接..." />
-        <button id="startBtn">开始下载</button>
-      </div>
-      <div class="cookie-row">
-        <button id="cookieBtn" class="btn-secondary" type="button">导入 cookies.txt</button>
-        <input id="cookieFileInput" type="file" accept=".txt,text/plain" hidden />
-        <div id="cookieStatus" class="cookie-status">cookies 状态：未检测</div>
-      </div>
-      <div class="help">提示：抖音解析依赖 Playwright 浏览器内核（需已安装）。</div>
+  <div class="app-container">
+    <div class="wrap">
 
-      <div id="statusText" class="status">等待输入链接。</div>
-      <div id="meta" class="meta" hidden></div>
+      <!-- header -->
+      <header class="app-header">
+        <div class="logo-mark">
+          <div class="logo-icon">
+            <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          </div>
+          <span class="logo-text">Link2Video</span>
+        </div>
+        <p>输入视频链接或完整分享文案，系统自动提取链接并下载，完成后可直接获取文件。</p>
+      </header>
 
-      <div id="fileList" class="file-list" hidden></div>
-    </section>
-  </main>
+      <!-- main card -->
+      <section class="card">
+        <div class="scan-line"></div>
+        <div class="card-label"><span class="dot"></span> Download Terminal</div>
+
+        <div class="input-group">
+          <div class="url-input-wrap">
+            <input id="urlInput" type="text" placeholder="粘贴视频链接或分享文案 ..." spellcheck="false" />
+          </div>
+          <button id="startBtn" class="btn-primary">&#9655; 开始下载</button>
+        </div>
+
+        <div class="cookie-section">
+          <button id="cookieBtn" class="btn-secondary" type="button">&#8593; 导入 Cookies</button>
+          <input id="cookieFileInput" type="file" accept=".txt,text/plain" hidden />
+          <div id="cookieStatus" class="cookie-status">cookies 状态：未检测</div>
+        </div>
+
+        <div class="help-text">支持抖音 / B站 / YouTube 等主流平台，抖音解析依赖 Playwright 浏览器内核。</div>
+
+        <div id="statusText" class="status">等待输入链接</div>
+
+        <div id="progressBox" class="progress-box" hidden>
+          <div class="progress-head">
+            <span id="progressStage">等待开始</span>
+            <span id="progressPercent" class="progress-percent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressBar" class="progress-bar"></div>
+          </div>
+          <div id="progressDetail" class="progress-detail">--</div>
+        </div>
+
+        <div id="meta" class="meta" hidden></div>
+
+        <div id="fileList" class="file-list" hidden></div>
+      </section>
+
+      <footer class="app-footer">
+        <a href="/admin">Admin Panel</a> &middot; Link2Video
+      </footer>
+
+    </div>
+  </div>
 
   <script>
     const urlInput = document.getElementById('urlInput');
@@ -206,6 +736,11 @@
     const cookieFileInput = document.getElementById('cookieFileInput');
     const cookieStatus = document.getElementById('cookieStatus');
     const statusText = document.getElementById('statusText');
+    const progressBox = document.getElementById('progressBox');
+    const progressStage = document.getElementById('progressStage');
+    const progressPercent = document.getElementById('progressPercent');
+    const progressBar = document.getElementById('progressBar');
+    const progressDetail = document.getElementById('progressDetail');
     const meta = document.getElementById('meta');
     const fileList = document.getElementById('fileList');
 
@@ -221,14 +756,127 @@
       meta.innerHTML = '';
       fileList.hidden = true;
       fileList.innerHTML = '';
+      hideProgress();
+    }
+
+    function hideProgress() {
+      progressBox.hidden = true;
+      progressStage.textContent = '等待开始';
+      progressPercent.textContent = '0%';
+      progressBar.style.width = '0%';
+      progressBar.classList.remove('indeterminate');
+      progressDetail.textContent = '--';
+    }
+
+    function formatBytes(bytes) {
+      const num = Number(bytes);
+      if (!Number.isFinite(num) || num <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let value = num;
+      let unitIndex = 0;
+      while (value >= 1024 && unitIndex < units.length - 1) {
+        value /= 1024;
+        unitIndex += 1;
+      }
+      return `${value.toFixed(unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`;
+    }
+
+    function formatSpeed(speedBps) {
+      const num = Number(speedBps);
+      if (!Number.isFinite(num) || num <= 0) return '-';
+      return `${formatBytes(num)}/s`;
+    }
+
+    function formatDuration(seconds) {
+      const total = Number(seconds);
+      if (!Number.isFinite(total) || total < 0) return '-';
+      const sec = Math.round(total);
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h}h ${m}m ${s}s`;
+      if (m > 0) return `${m}m ${s}s`;
+      return `${s}s`;
+    }
+
+    function renderProgress(progress, fallbackStatus = '') {
+      if (!progress && !fallbackStatus) {
+        hideProgress();
+        return;
+      }
+
+      const stage = progress?.stage || fallbackStatus || 'running';
+      const statusMessage = progress?.status_text || (
+        stage === 'queued' ? '任务排队中' :
+        stage === 'finalizing' ? '下载完成，正在整理文件' :
+        stage === 'success' ? '下载成功' :
+        stage === 'error' ? '下载失败' :
+        '下载中...'
+      );
+
+      const downloadedBytes = Number(progress?.downloaded_bytes || 0);
+      const totalBytesRaw = progress?.total_bytes;
+      const totalBytes = Number(totalBytesRaw);
+      const hasTotal = Number.isFinite(totalBytes) && totalBytes > 0;
+
+      let percent = Number(progress?.percent);
+      if ((!Number.isFinite(percent) || percent < 0) && hasTotal) {
+        percent = downloadedBytes * 100 / totalBytes;
+      }
+      const hasPercent = Number.isFinite(percent) && percent >= 0;
+      const normalizedPercent = hasPercent ? Math.max(0, Math.min(100, percent)) : null;
+
+      progressBox.hidden = false;
+      progressStage.textContent = statusMessage;
+
+      if (stage === 'success') {
+        progressBar.classList.remove('indeterminate');
+        progressBar.style.width = '100%';
+        progressPercent.textContent = '100%';
+      } else if (stage === 'error') {
+        progressBar.classList.remove('indeterminate');
+        progressBar.style.width = hasPercent ? `${normalizedPercent}%` : '100%';
+        progressPercent.textContent = hasPercent ? `${normalizedPercent.toFixed(1)}%` : '失败';
+      } else if (hasPercent) {
+        progressBar.classList.remove('indeterminate');
+        progressBar.style.width = `${normalizedPercent}%`;
+        progressPercent.textContent = `${normalizedPercent.toFixed(1)}%`;
+      } else {
+        progressBar.style.width = '';
+        progressBar.classList.add('indeterminate');
+        progressPercent.textContent = '计算中';
+      }
+
+      const details = [];
+      if (hasTotal) {
+        details.push(`${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}`);
+      } else if (downloadedBytes > 0) {
+        details.push(`已下载 ${formatBytes(downloadedBytes)}`);
+      }
+
+      const speedText = formatSpeed(progress?.speed_bps);
+      if (speedText !== '-') {
+        details.push(`速度 ${speedText}`);
+      }
+
+      const etaText = formatDuration(progress?.eta_seconds);
+      if (etaText !== '-') {
+        details.push(`剩余 ${etaText}`);
+      }
+
+      if (progress?.file_name) {
+        details.push(`文件 ${progress.file_name}`);
+      }
+
+      progressDetail.textContent = details.length ? details.join(' · ') : '--';
     }
 
     function renderMeta(result) {
       const metadata = result?.metadata || {};
       const parts = [];
-      if (metadata.title) parts.push(`<span>标题：${escapeHtml(metadata.title)}</span>`);
-      if (metadata.author) parts.push(`<span>作者：${escapeHtml(metadata.author)}</span>`);
-      if (metadata.duration) parts.push(`<span>时长：${Number(metadata.duration)} 秒</span>`);
+      if (metadata.title) parts.push(`<span>${escapeHtml(metadata.title)}</span>`);
+      if (metadata.author) parts.push(`<span>${escapeHtml(metadata.author)}</span>`);
+      if (metadata.duration) parts.push(`<span>${Number(metadata.duration)}s</span>`);
       if (!parts.length) return;
 
       meta.innerHTML = parts.join('');
@@ -243,6 +891,7 @@
         return;
       }
 
+      const header = '<div class="file-list-header">&#9745; Output Files</div>';
       const html = files.map((file) => {
         const name = escapeHtml(file.path || 'unknown');
         const type = escapeHtml(file.type || 'file');
@@ -255,12 +904,12 @@
         return `
           <div class="file-item">
             <div>${type} · ${name} · ${sizeText}</div>
-            <a href="${url}" target="_blank" rel="noopener">下载</a>
+            <a href="${url}" target="_blank" rel="noopener">Download</a>
           </div>
         `;
       }).join('');
 
-      fileList.innerHTML = html;
+      fileList.innerHTML = header + html;
       fileList.hidden = false;
     }
 
@@ -363,18 +1012,21 @@
 
         if (data.status === 'queued') {
           setStatus(`任务 ${jobId} 已创建，排队中...`);
-          pollingTimer = setTimeout(() => pollJob(jobId), 1500);
+          renderProgress(data.progress || { stage: 'queued', status_text: '任务排队中' }, data.status);
+          pollingTimer = setTimeout(() => pollJob(jobId), 800);
           return;
         }
 
         if (data.status === 'running') {
           setStatus(`任务 ${jobId} 下载中...`);
-          pollingTimer = setTimeout(() => pollJob(jobId), 1500);
+          renderProgress(data.progress || { stage: 'running', status_text: '下载中...' }, data.status);
+          pollingTimer = setTimeout(() => pollJob(jobId), 800);
           return;
         }
 
         if (data.status === 'success') {
-          setStatus('下载成功 ✅', 'success');
+          setStatus('下载成功', 'success');
+          renderProgress(data.progress || { stage: 'success', status_text: '下载成功', percent: 100 }, data.status);
           renderMeta(data.result || {});
           renderFiles(data.result || {}, data.job_id || '');
           startBtn.disabled = false;
@@ -382,6 +1034,7 @@
         }
 
         setStatus(`下载失败：${data.error || '未知错误'}`, 'error');
+        renderProgress(data.progress || { stage: 'error', status_text: data.error || '下载失败' }, data.status);
         if (data.result) {
           renderMeta(data.result);
           renderFiles(data.result, data.job_id || '');
@@ -422,6 +1075,13 @@
         }
 
         setStatus(`任务已创建：${data.job_id}`);
+        renderProgress({
+          stage: 'queued',
+          status_text: '任务已创建，排队中',
+          downloaded_bytes: 0,
+          total_bytes: null,
+          percent: 0,
+        }, 'queued');
         pollJob(data.job_id);
 
       } catch (err) {

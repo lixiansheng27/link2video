@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  /* glass card with gradient border */
+  .glass-card {
+    @apply bg-[rgba(15,23,42,0.75)] backdrop-blur-xl border border-neon/[0.08] rounded-2xl p-6 mb-4 relative;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .glass-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 1rem;
+    padding: 1px;
+    background: linear-gradient(
+      135deg,
+      rgba(56, 189, 248, 0.1),
+      transparent 40%,
+      transparent 60%,
+      rgba(139, 92, 246, 0.1)
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .glass-card:hover {
+    border-color: rgba(56, 189, 248, 0.25);
+    box-shadow: 0 0 40px rgba(56, 189, 248, 0.05);
+  }
+
+  /* primary button with sweep */
+  .btn-primary {
+    @apply border-none rounded-xl bg-gradient-to-br from-cyan to-blue-500 text-slate-900 px-6 py-3.5 text-sm font-bold cursor-pointer tracking-wide relative overflow-hidden whitespace-nowrap;
+    transition: all 0.3s ease;
+  }
+
+  .btn-primary::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      135deg,
+      transparent,
+      rgba(255, 255, 255, 0.2),
+      transparent
+    );
+    transform: translateX(-100%);
+    transition: transform 0.5s ease;
+  }
+
+  .btn-primary:hover::before {
+    transform: translateX(100%);
+  }
+
+  .btn-primary:hover {
+    box-shadow: 0 0 30px rgba(34, 211, 238, 0.3);
+    transform: translateY(-1px);
+  }
+
+  .btn-primary:active {
+    transform: translateY(0);
+  }
+
+  .btn-primary:disabled {
+    @apply opacity-50 cursor-not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .btn-primary:disabled::before {
+    display: none;
+  }
+
+  /* scan line effect */
+  .scan-line {
+    @apply absolute left-0 right-0 h-px pointer-events-none;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(34, 211, 238, 0.15),
+      transparent
+    );
+    animation: scan 4s ease-in-out infinite;
+  }
+
+  @keyframes scan {
+    0%,
+    100% {
+      top: 0;
+      opacity: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    50% {
+      top: 100%;
+    }
+    90% {
+      opacity: 1;
+    }
+  }
+}

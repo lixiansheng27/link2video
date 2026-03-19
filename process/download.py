@@ -36,13 +36,14 @@ douyin_headers = {
 }
 
 class Download(object):
-    def __init__(self, thread=5, music=True, cover=True, avatar=True, resjson=True, folderstyle=True):
+    def __init__(self, thread=5, music=True, cover=True, avatar=True, resjson=True, folderstyle=True, progress_callback=None):
         self.thread = thread
         self.music = music
         self.cover = cover
         self.avatar = avatar
         self.resjson = resjson
         self.folderstyle = folderstyle
+        self.progress_callback = progress_callback
         self.console = Console()
         self.progress = Progress(
             SpinnerColumn(),
@@ -55,6 +56,14 @@ class Download(object):
         self.retry_times = 3
         self.chunk_size = 8192
         self.timeout = 30
+
+    def _emit_progress(self, event: dict) -> None:
+        if not self.progress_callback:
+            return
+        try:
+            self.progress_callback(event)
+        except Exception:
+            pass
 
     def _download_media(self, url: str, path: Path, desc: str) -> bool:
         """通用下载方法，处理所有类型的媒体下载"""
@@ -170,12 +179,30 @@ class Download(object):
                 "[cyan]📥 批量下载进度", 
                 total=total_count
             )
+
+            self._emit_progress({
+                "stage": "downloading",
+                "status_text": "正在下载抖音媒体文件",
+                "downloaded_bytes": 0,
+                "total_bytes": total_count,
+                "percent": 0,
+                "file_name": None,
+                "force": True,
+            })
             
             for aweme in awemeList:
                 try:
                     self.awemeDownload(awemeDict=aweme, savePath=save_path)
                     success_count += 1
                     self.progress.update(download_task, advance=1)
+                    self._emit_progress({
+                        "stage": "downloading",
+                        "status_text": "正在下载抖音媒体文件",
+                        "downloaded_bytes": success_count,
+                        "total_bytes": total_count,
+                        "percent": (success_count * 100 / total_count) if total_count else 0,
+                        "file_name": None,
+                    })
                 except Exception as e:
                     self.console.print(f"[red]❌ 下载失败: {str(e)}[/]")
 
@@ -196,10 +223,21 @@ class Download(object):
             border_style="green"
         ))
 
+        self._emit_progress({
+            "stage": "finalizing",
+            "status_text": "抖音下载完成，正在整理结果",
+            "downloaded_bytes": success_count,
+            "total_bytes": total_count,
+            "percent": 100.0,
+            "file_name": None,
+            "force": True,
+        })
+
     def download_with_resume(self, url: str, filepath: Path, desc: str) -> bool:
         """支持断点续传的下载方法"""
         file_size = filepath.stat().st_size if filepath.exists() else 0
         headers = {'Range': f'bytes={file_size}-'} if file_size > 0 else {}
+        started_at = time.time()
         
         for attempt in range(self.retry_times):
             try:
@@ -211,17 +249,52 @@ class Download(object):
                     
                 total_size = int(response.headers.get('content-length', 0)) + file_size
                 mode = 'ab' if file_size > 0 else 'wb'
-                
+
+                self._emit_progress({
+                    "stage": "downloading",
+                    "status_text": "正在下载抖音媒体文件",
+                    "downloaded_bytes": file_size,
+                    "total_bytes": total_size if total_size > 0 else None,
+                    "file_name": filepath.name,
+                    "force": True,
+                })
+                 
                 with self.progress:
                     task = self.progress.add_task(f"[cyan]⬇️  {desc}", total=total_size)
                     self.progress.update(task, completed=file_size)  # 更新断点续传的进度
-                    
+                     
+                    downloaded_bytes = file_size
                     with open(filepath, mode) as f:
                         for chunk in response.iter_content(chunk_size=self.chunk_size):
                             if chunk:
                                 size = f.write(chunk)
+                                downloaded_bytes += size
                                 self.progress.update(task, advance=size)
-                                
+                                elapsed = max(time.time() - started_at, 1e-6)
+                                speed = downloaded_bytes / elapsed
+                                eta_seconds = None
+                                if total_size > 0 and speed > 0:
+                                    eta_seconds = max(0.0, (total_size - downloaded_bytes) / speed)
+                                self._emit_progress({
+                                    "stage": "downloading",
+                                    "status_text": "正在下载抖音媒体文件",
+                                    "downloaded_bytes": downloaded_bytes,
+                                    "total_bytes": total_size if total_size > 0 else None,
+                                    "speed_bps": speed,
+                                    "eta_seconds": eta_seconds,
+                                    "file_name": filepath.name,
+                                })
+
+                self._emit_progress({
+                    "stage": "finalizing",
+                    "status_text": "文件下载完成，正在处理后续步骤",
+                    "downloaded_bytes": downloaded_bytes,
+                    "total_bytes": total_size if total_size > 0 else None,
+                    "percent": 100.0,
+                    "file_name": filepath.name,
+                    "force": True,
+                })
+                                 
                 return True
                 
             except Exception as e:
