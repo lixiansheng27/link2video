@@ -2,13 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer components {
-  /* glass card with gradient border */
-  .glass-card {
-    @apply bg-[rgba(15,23,42,0.75)] backdrop-blur-xl border border-neon/[0.08] rounded-2xl p-6 mb-4 relative;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+@layer base {
+  /* smooth scrolling & selection */
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
+  ::selection {
+    background: rgba(34, 211, 238, 0.2);
+    color: #e2e8f0;
+  }
+
+  /* custom scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.15); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.3); }
+}
+
+@layer components {
+
+  /* ── glass card ── */
+  .glass-card {
+    @apply relative rounded-2xl p-6 mb-4 overflow-hidden;
+    background: linear-gradient(
+      135deg,
+      rgba(12, 18, 30, 0.8),
+      rgba(15, 23, 42, 0.65)
+    );
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    border: 1px solid rgba(56, 189, 248, 0.08);
+    transition: border-color 0.4s ease, box-shadow 0.4s ease;
+  }
+
+  /* animated gradient border overlay */
   .glass-card::before {
     content: "";
     position: absolute;
@@ -17,11 +47,14 @@
     padding: 1px;
     background: linear-gradient(
       135deg,
-      rgba(56, 189, 248, 0.1),
-      transparent 40%,
-      transparent 60%,
-      rgba(139, 92, 246, 0.1)
+      rgba(34, 211, 238, 0.15),
+      rgba(99, 102, 241, 0.08) 30%,
+      transparent 50%,
+      rgba(139, 92, 246, 0.08) 70%,
+      rgba(217, 70, 239, 0.1)
     );
+    background-size: 200% 200%;
+    animation: border-flow 6s linear infinite;
     -webkit-mask:
       linear-gradient(#fff 0 0) content-box,
       linear-gradient(#fff 0 0);
@@ -30,80 +63,187 @@
     pointer-events: none;
   }
 
+  /* inner glow on hover */
+  .glass-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 1rem;
+    background: radial-gradient(
+      600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(34, 211, 238, 0.04),
+      transparent 40%
+    );
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  .glass-card:hover::after {
+    opacity: 1;
+  }
+
   .glass-card:hover {
-    border-color: rgba(56, 189, 248, 0.25);
-    box-shadow: 0 0 40px rgba(56, 189, 248, 0.05);
+    border-color: rgba(56, 189, 248, 0.2);
+    box-shadow:
+      0 0 40px rgba(34, 211, 238, 0.06),
+      0 8px 32px rgba(0, 0, 0, 0.3);
   }
 
-  /* primary button with sweep */
+  /* ── primary button ── */
   .btn-primary {
-    @apply border-none rounded-xl bg-gradient-to-br from-cyan to-blue-500 text-slate-900 px-6 py-3.5 text-sm font-bold cursor-pointer tracking-wide relative overflow-hidden whitespace-nowrap;
+    @apply border-none rounded-xl text-slate-900 px-6 py-3.5 text-sm font-bold cursor-pointer tracking-wide relative overflow-hidden whitespace-nowrap;
+    background: linear-gradient(135deg, #22d3ee, #3b82f6, #6366f1);
+    background-size: 200% 200%;
+    animation: border-flow 4s ease infinite;
     transition: all 0.3s ease;
+    box-shadow: 0 4px 20px rgba(34, 211, 238, 0.2);
   }
 
+  /* sweep shimmer */
   .btn-primary::before {
     content: "";
     position: absolute;
     inset: 0;
     background: linear-gradient(
-      135deg,
-      transparent,
-      rgba(255, 255, 255, 0.2),
-      transparent
+      105deg,
+      transparent 30%,
+      rgba(255, 255, 255, 0.25) 50%,
+      transparent 70%
     );
-    transform: translateX(-100%);
-    transition: transform 0.5s ease;
-  }
-
-  .btn-primary:hover::before {
-    transform: translateX(100%);
+    background-size: 200% 100%;
+    animation: shimmer 3s ease-in-out infinite;
+    pointer-events: none;
   }
 
   .btn-primary:hover {
-    box-shadow: 0 0 30px rgba(34, 211, 238, 0.3);
-    transform: translateY(-1px);
+    box-shadow:
+      0 0 30px rgba(34, 211, 238, 0.35),
+      0 0 60px rgba(99, 102, 241, 0.15);
+    transform: translateY(-2px);
+    filter: brightness(1.1);
   }
 
   .btn-primary:active {
     transform: translateY(0);
+    filter: brightness(0.95);
   }
 
   .btn-primary:disabled {
-    @apply opacity-50 cursor-not-allowed;
+    @apply opacity-40 cursor-not-allowed;
     transform: none;
     box-shadow: none;
+    filter: none;
+    animation: none;
   }
 
   .btn-primary:disabled::before {
     display: none;
   }
 
-  /* scan line effect */
+  /* ── scan line effect ── */
   .scan-line {
     @apply absolute left-0 right-0 h-px pointer-events-none;
     background: linear-gradient(
       90deg,
       transparent,
-      rgba(34, 211, 238, 0.15),
+      rgba(34, 211, 238, 0.12),
+      rgba(99, 102, 241, 0.08),
       transparent
     );
-    animation: scan 4s ease-in-out infinite;
+    animation: scan 5s ease-in-out infinite;
+  }
+
+  /* ── aurora text gradient (animated) ── */
+  .aurora-text {
+    background: linear-gradient(
+      135deg,
+      #22d3ee,
+      #3b82f6,
+      #8b5cf6,
+      #d946ef,
+      #22d3ee
+    );
+    background-size: 300% 300%;
+    animation: border-flow 5s ease infinite;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* ── stagger children entrance ── */
+  .stagger-children > * {
+    opacity: 0;
+    animation: fade-in-up 0.5s ease-out forwards;
+  }
+
+  .stagger-children > *:nth-child(1) { animation-delay: 0.05s; }
+  .stagger-children > *:nth-child(2) { animation-delay: 0.1s; }
+  .stagger-children > *:nth-child(3) { animation-delay: 0.15s; }
+  .stagger-children > *:nth-child(4) { animation-delay: 0.2s; }
+  .stagger-children > *:nth-child(5) { animation-delay: 0.25s; }
+  .stagger-children > *:nth-child(6) { animation-delay: 0.3s; }
+  .stagger-children > *:nth-child(7) { animation-delay: 0.35s; }
+  .stagger-children > *:nth-child(8) { animation-delay: 0.4s; }
+
+  /* ── input glow focus ── */
+  .input-glow {
+    @apply w-full bg-slate-950/50 border border-neon/[0.08] rounded-xl px-4 py-3.5 text-sm text-slate-200 outline-none;
+    transition: all 0.35s ease;
+  }
+
+  .input-glow::placeholder {
+    @apply text-dim;
+  }
+
+  .input-glow:focus {
+    border-color: rgba(34, 211, 238, 0.5);
+    box-shadow:
+      0 0 0 3px rgba(34, 211, 238, 0.08),
+      0 0 24px rgba(34, 211, 238, 0.06),
+      inset 0 0 12px rgba(34, 211, 238, 0.03);
+    background: rgba(15, 23, 42, 0.85);
+  }
+
+  /* ── secondary / outline buttons ── */
+  .btn-ghost {
+    @apply border border-neon/10 rounded-xl bg-slate-800/40 text-slate-400 px-4 py-2.5 text-[13px] font-semibold cursor-pointer;
+    transition: all 0.3s ease;
+  }
+
+  .btn-ghost:hover {
+    @apply border-neon/25 text-slate-200;
+    background: rgba(30, 41, 59, 0.7);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.06);
+  }
+
+  .btn-ghost:disabled {
+    @apply opacity-40 cursor-not-allowed;
+  }
+}
+
+@layer utilities {
+  /* ── animated gradient border keyframes (referenced in config too) ── */
+  @keyframes border-flow {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
   }
 
   @keyframes scan {
-    0%,
-    100% {
-      top: 0;
-      opacity: 0;
-    }
-    10% {
-      opacity: 1;
-    }
-    50% {
-      top: 100%;
-    }
-    90% {
-      opacity: 1;
-    }
+    0%, 100% { top: 0; opacity: 0; }
+    10% { opacity: 0.8; }
+    50% { top: 100%; }
+    90% { opacity: 0.8; }
+  }
+
+  @keyframes fade-in-up {
+    0% { opacity: 0; transform: translateY(16px); }
+    100% { opacity: 1; transform: translateY(0); }
   }
 }
