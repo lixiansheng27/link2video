@@ -5,13 +5,10 @@ import FileList from "../components/FileList";
 import {
   createDownload,
   getJob,
-  getCookieStatus,
-  uploadCookies,
   type ProgressData,
   type MetadataInfo,
   type FileInfo,
 } from "../lib/api";
-import { formatChinaTime } from "../lib/utils";
 
 /* SVG 图标 — 避免使用 emoji */
 function PlayIcon() {
@@ -32,15 +29,7 @@ function DownloadArrowIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-function UploadIcon({ className = "w-4 h-4" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-      <polyline points="17 8 12 3 7 8" />
-      <line x1="12" y1="3" x2="12" y2="15" />
-    </svg>
-  );
-}
+
 
 function TerminalIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
@@ -71,12 +60,7 @@ export default function HomePage() {
   const [metadata, setMetadata] = useState<MetadataInfo | null>(null);
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [jobId, setJobId] = useState("");
-  const [cookieText, setCookieText] = useState("cookies 状态：未检测");
-  const [cookieType, setCookieType] = useState<"" | "success" | "error">("");
-  const [cookieLoading, setCookieLoading] = useState(false);
-
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const stopPolling = useCallback(() => {
     if (pollingRef.current) {
@@ -166,55 +150,9 @@ export default function HomePage() {
     }
   }, [url, clearResult, stopPolling, pollJob]);
 
-  const refreshCookieStatus = useCallback(async () => {
-    try {
-      const data = await getCookieStatus();
-      if (!data.exists) { setCookieText("cookies 状态：未上传"); setCookieType(""); return; }
-      const kb = ((data.size || 0) / 1024).toFixed(1);
-      const updatedAt = formatChinaTime(data.updated_at || "");
-      setCookieText(`cookies 已就绪（${kb} KB，更新于 ${updatedAt}）`);
-      setCookieType("success");
-    } catch (err) {
-      setCookieText(`cookies 状态读取异常：${(err as Error).message}`);
-      setCookieType("error");
-    }
-  }, []);
-
-  const handleCookieUpload = useCallback(
-    async (file: File) => {
-      setCookieLoading(true);
-      setCookieText("正在上传 cookies.txt ...");
-      setCookieType("");
-      try {
-        await uploadCookies(file);
-        setCookieText("cookies 上传成功");
-        setCookieType("success");
-        await refreshCookieStatus();
-      } catch (err) {
-        setCookieText(`上传失败：${(err as Error).message}`);
-        setCookieType("error");
-      } finally {
-        setCookieLoading(false);
-        if (fileInputRef.current) fileInputRef.current.value = "";
-      }
-    },
-    [refreshCookieStatus],
-  );
-
   useEffect(() => {
-    refreshCookieStatus();
     return stopPolling;
-  }, [refreshCookieStatus, stopPolling]);
-
-  const cookieDotCls =
-    cookieType === "success" ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
-    : cookieType === "error"  ? "bg-red-400 shadow-[0_0_8px_#f87171]"
-    : "bg-dim/50";
-
-  const cookieTextCls =
-    cookieType === "success" ? "text-emerald-400"
-    : cookieType === "error"  ? "text-red-400"
-    : "text-dim";
+  }, [stopPolling]);
 
   const statusPrefixCls =
     statusType === "success" ? "text-emerald-400"
@@ -283,32 +221,7 @@ export default function HomePage() {
           </button>
         </div>
 
-        {/* cookie section */}
-        <div className="flex items-center gap-3 flex-wrap mt-4 pt-4 border-t border-white/[0.04]">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={cookieLoading}
-            className="btn-ghost inline-flex items-center gap-1.5"
-          >
-            <UploadIcon className="w-3.5 h-3.5" />
-            导入 Cookies
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".txt,text/plain"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) handleCookieUpload(file);
-            }}
-          />
-          <div className={`text-xs font-mono ${cookieTextCls} flex items-center gap-1.5`}>
-            <span className={`w-[5px] h-[5px] rounded-full shrink-0 transition-all ${cookieDotCls}`} />
-            {cookieText}
-          </div>
-        </div>
+
 
         {/* help tip */}
         <div className="flex items-start gap-2 text-xs text-dim/80 mt-3 px-3.5 py-2.5 rounded-lg bg-white/[0.02] border-l-2 border-cyan/10">
