@@ -64,6 +64,24 @@ export interface AdminListResponse {
   all_tags: string[];
 }
 
+// ─── Admin 认证辅助 ────────────────────────────────────────
+// 从 localStorage 读取 admin key，在 Admin 页面首次加载时提示输入
+function getAdminKey(): string {
+  return localStorage.getItem("admin_api_key") || "";
+}
+
+export function setAdminKey(key: string): void {
+  localStorage.setItem("admin_api_key", key);
+}
+
+function adminHeaders(): Record<string, string> {
+  const key = getAdminKey();
+  const headers: Record<string, string> = {};
+  if (key) headers["X-Admin-Key"] = key;
+  return headers;
+}
+
+// ─── 公开 API ──────────────────────────────────────────────
 export async function createDownload(url: string): Promise<{ job_id: string }> {
   const resp = await fetch("/api/download", {
     method: "POST",
@@ -92,11 +110,16 @@ export async function getCookieStatus(): Promise<CookieData> {
 export async function uploadCookies(file: File): Promise<void> {
   const formData = new FormData();
   formData.append("file", file);
-  const resp = await fetch("/api/cookies", { method: "POST", body: formData });
+  const resp = await fetch("/api/cookies", {
+    method: "POST",
+    body: formData,
+    headers: adminHeaders(),
+  });
   const data = await resp.json();
   if (!resp.ok) throw new Error(data.error || "上传失败");
 }
 
+// ─── Admin API（需要 X-Admin-Key）──────────────────────────
 export async function getAdminRecords(params: {
   page: number;
   per_page: number;
@@ -110,7 +133,13 @@ export async function getAdminRecords(params: {
   });
   if (params.tag) sp.set("tag", params.tag);
   if (params.search) sp.set("search", params.search);
-  const resp = await fetch("/api/admin/records?" + sp.toString());
+  const resp = await fetch("/api/admin/records?" + sp.toString(), {
+    headers: adminHeaders(),
+  });
+  if (!resp.ok) {
+    const err = await resp.json();
+    throw new Error(err.error || "查询失败");
+  }
   return resp.json();
 }
 
@@ -120,7 +149,7 @@ export async function updateRecordTags(
 ): Promise<void> {
   const resp = await fetch(`/api/admin/records/${id}/tags`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...adminHeaders() },
     body: JSON.stringify({ tags }),
   });
   if (!resp.ok) {
@@ -130,7 +159,10 @@ export async function updateRecordTags(
 }
 
 export async function deleteRecord(id: number): Promise<void> {
-  const resp = await fetch(`/api/admin/records/${id}`, { method: "DELETE" });
+  const resp = await fetch(`/api/admin/records/${id}`, {
+    method: "DELETE",
+    headers: adminHeaders(),
+  });
   if (!resp.ok) {
     const err = await resp.json();
     throw new Error(err.error || "删除失败");
@@ -145,5 +177,6 @@ export function buildExportUrl(
   const params = new URLSearchParams({ format });
   if (tag) params.set("tag", tag);
   if (search) params.set("search", search);
+  // 注: 导出 URL 通过 window.open 打开，需要在 Nginx 层用 IP 白名单保护
   return "/api/admin/export?" + params.toString();
 }

@@ -122,30 +122,32 @@ def list_records(
 
     if tag:
         conditions.append("tags LIKE ?")
-        params.append(f'%"{tag}"%')
+        params.append(f'"%{tag}%"')
 
     if search:
         like = f"%{search}%"
         conditions.append("(title LIKE ? OR url LIKE ? OR tags LIKE ?)")
         params.extend([like, like, like])
 
-    where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+    where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
 
-    order = "created_at DESC"
-    if sort == "created_at_asc":
-        order = "created_at ASC"
+    # P2: ORDER BY 白名单，防止注入
+    allowed_sorts = {"created_at_desc": "created_at DESC", "created_at_asc": "created_at ASC"}
+    order_clause = allowed_sorts.get(sort, "created_at DESC")
 
     conn = _get_conn()
     try:
-        total = conn.execute(
-            f"SELECT COUNT(*) FROM video_records{where}", params
-        ).fetchone()[0]
+        count_sql = "SELECT COUNT(*) FROM video_records" + where_clause
+        total = conn.execute(count_sql, params).fetchone()[0]
 
         offset = (page - 1) * per_page
-        rows = conn.execute(
-            f"SELECT * FROM video_records{where} ORDER BY {order} LIMIT ? OFFSET ?",
-            params + [per_page, offset],
-        ).fetchall()
+        select_sql = (
+            "SELECT * FROM video_records"
+            + where_clause
+            + " ORDER BY " + order_clause
+            + " LIMIT ? OFFSET ?"
+        )
+        rows = conn.execute(select_sql, params + [per_page, offset]).fetchall()
 
         return [dict(r) for r in rows], total
     finally:

@@ -3,26 +3,41 @@ import argparse
 import csv
 import io
 import json
+import logging
+import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
 from flask import Flask, Response, jsonify, render_template, request, send_from_directory
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 import db as videodb
 from input_parser import normalize_user_input_to_url
 
+logger = logging.getLogger("web_app")
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DOWNLOAD_DIR = BASE_DIR / "downloads" / "web"
 COOKIE_FILE_PATH = BASE_DIR / "cookies.txt"
 JOBS_LOCK = threading.Lock()
 JOBS = {}
+
+# ─── 安全配置 ────────────────────────────────────────────────
+# Admin API 密钥，通过环境变量设置。未设置时不启用认证（本地开发用）。
+ADMIN_API_KEY = os.environ.get("ADMIN_API_KEY", "")
+# 下载文件最大保留时间（秒），默认 24 小时
+DOWNLOAD_MAX_AGE = int(os.environ.get("DOWNLOAD_MAX_AGE", 86400))
+# subprocess 最大执行时间（秒），默认 10 分钟
+SUBPROCESS_TIMEOUT = int(os.environ.get("SUBPROCESS_TIMEOUT", 600))
 
 
 def default_progress(stage: str = "queued", status_text: str = "任务排队中") -> dict:
@@ -54,7 +69,7 @@ def read_progress_file(progress_json: Path) -> dict | None:
 
 
 def utc_now_iso() -> str:
-    return datetime.utcnow().isoformat(timespec="seconds") + "Z"
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def is_valid_url(url: str) -> bool:
@@ -173,6 +188,7 @@ def run_download_job(job_id: str, url: str, output_dir: Path, result_json: Path,
             capture_output=True,
             text=True,
             check=False,
+            timeout=SUBPROCESS_TIMEOUT,  # P1: 防止进程永久挂起
         )
 
         stdout = proc.stdout.strip() if proc.stdout else ""
@@ -221,12 +237,22 @@ def run_download_job(job_id: str, url: str, output_dir: Path, result_json: Path,
             )
             _update_record_from_result(job_id, "failed", result_payload, error)
 
-    except Exception as exc:
+    except subprocess.TimeoutExpired:
         update_job(
             job_id,
             status="failed",
-            error=str(exc),
-            progress=default_progress("error", f"下载失败：{exc}"),
+            error=f"下载超时（超过 {SUBPROCESS_TIMEOUT} 秒）",
+            progress=default_progress("error", f"下载超时（超过 {SUBPROCESS_TIMEOUT} 秒）"),
+        )
+        _update_record_from_result(job_id, "failed", {}, "Download timeout")
+
+    except Exception as exc:
+        logger.exception("下载任务异常: %s", job_id)
+        update_job(
+            job_id,
+            status="failed",
+            error="内部错误，请重试",  # P1: 错误信息脱敏
+            progress=default_progress("error", "下载失败：内部错误"),
         )
         _update_record_from_result(job_id, "failed", {}, str(exc))
 
@@ -247,6 +273,30 @@ def _update_record_from_result(job_id: str, status: str, result_payload: dict, e
         pass
 
 
+# ─── 下载文件定时清理 ─────────────────────────────────────────
+def _cleanup_old_downloads():
+    """后台线程：定期清理超过 DOWNLOAD_MAX_AGE 的下载目录。"""
+    while True:
+        try:
+            time.sleep(3600)  # 每小时检查一次
+            if not WEB_DOWNLOAD_DIR.exists():
+                continue
+            cutoff = time.time() - DOWNLOAD_MAX_AGE
+            for child in WEB_DOWNLOAD_DIR.iterdir():
+                if not child.is_dir():
+                    continue
+                try:
+                    mtime = child.stat().st_mtime
+                    if mtime < cutoff:
+                        shutil.rmtree(child, ignore_errors=True)
+                        logger.info("清理过期下载目录: %s", child.name)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+
+# ─── Flask 应用 ───────────────────────────────────────────────
 app = Flask(
     __name__,
     template_folder="templates",
@@ -254,13 +304,63 @@ app = Flask(
     static_url_path="",
 )
 
+# P0: 速率限制
+limiter = Limiter(
+    get_remote_address,
+    app=app,
+    default_limits=["60/minute"],
+    storage_uri="memory://",
+)
 
+
+# ─── P0: Admin API 认证中间件 ─────────────────────────────────
+@app.before_request
+def _check_admin_auth():
+    """保护 /api/admin/* 和 POST /api/cookies 路由。"""
+    protected = (
+        request.path.startswith("/api/admin")
+        or (request.path == "/api/cookies" and request.method == "POST")
+    )
+    if not protected:
+        return None
+
+    # 未配置密钥时跳过认证（本地开发模式）
+    if not ADMIN_API_KEY:
+        return None
+
+    token = request.headers.get("X-Admin-Key", "").strip()
+    if token != ADMIN_API_KEY:
+        return jsonify({"error": "unauthorized"}), 401
+
+
+# ─── P1: 安全响应头 ──────────────────────────────────────────
+@app.after_request
+def _add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    # CSP: 允许 self + Google Fonts CDN
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data:; "
+        "script-src 'self' 'unsafe-inline'; "
+        "connect-src 'self'"
+    )
+    return response
+
+
+# ─── 路由 ─────────────────────────────────────────────────────
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
 
 
 @app.post("/api/download")
+@limiter.limit("5/minute")  # P0: 限制下载频率
 def create_download():
     data = request.get_json(silent=True) or {}
     raw_input = str(data.get("url", "")).strip()
@@ -312,6 +412,7 @@ def get_cookies_status():
 
 
 @app.post("/api/cookies")
+@limiter.limit("3/hour")  # P0: 限制 cookies 上传频率
 def upload_cookies():
     file_obj = request.files.get("file")
     if file_obj is None:
@@ -514,5 +615,10 @@ def parse_args():
 if __name__ == "__main__":
     WEB_DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
     videodb.init_db()
+
+    # 启动下载文件清理线程
+    cleanup_thread = threading.Thread(target=_cleanup_old_downloads, daemon=True)
+    cleanup_thread.start()
+
     args = parse_args()
     app.run(host=args.host, port=args.port, debug=args.debug)
