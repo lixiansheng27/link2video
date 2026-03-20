@@ -256,7 +256,7 @@ export default function HomePage() {
                 {metadata.author}
               </span>
             )}
-            {metadata.duration && (
+            {metadata.duration != null && metadata.duration > 0 && (
               <span className="flex items-center gap-2">
                 <span className="w-1 h-1 rounded-full bg-aurora-cyan" />
                 {metadata.duration}s
