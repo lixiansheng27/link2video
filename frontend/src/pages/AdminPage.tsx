@@ -6,9 +6,11 @@ import {
   updateRecordTags,
   deleteRecord as apiDeleteRecord,
   buildExportUrl,
+  getCookieStatus,
+  uploadCookies,
   type AdminRecord,
 } from "../lib/api";
-import { truncate } from "../lib/utils";
+import { truncate, formatChinaTime } from "../lib/utils";
 
 const platformStyles: Record<string, string> = {
   douyin: "bg-rose-500/15 text-rose-400",
@@ -64,6 +66,28 @@ function TrashIcon() {
   );
 }
 
+function UploadIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  );
+}
+
+function CookieIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="8" cy="9" r="1" fill="currentColor" />
+      <circle cx="15" cy="8" r="1" fill="currentColor" />
+      <circle cx="10" cy="15" r="1" fill="currentColor" />
+      <circle cx="16" cy="13" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
 export default function AdminPage() {
   const [records, setRecords] = useState<AdminRecord[]>([]);
   const [allTags, setAllTags] = useState<string[]>([]);
@@ -75,6 +99,12 @@ export default function AdminPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTags, setEditTags] = useState<string[]>([]);
   const [newTagValue, setNewTagValue] = useState("");
+
+  // Cookies 管理
+  const [cookieText, setCookieText] = useState("检测中...");
+  const [cookieStatus, setCookieStatus] = useState<"" | "success" | "error">("");
+  const [cookieLoading, setCookieLoading] = useState(false);
+  const cookieInputRef = useRef<HTMLInputElement>(null);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -95,9 +125,52 @@ export default function AdminPage() {
     [],
   );
 
+  const refreshCookieStatus = useCallback(async () => {
+    try {
+      const data = await getCookieStatus();
+      if (!data.exists) {
+        setCookieText("未上传");
+        setCookieStatus("");
+        return;
+      }
+      const kb = ((data.size || 0) / 1024).toFixed(1);
+      const updatedAt = formatChinaTime(data.updated_at || "");
+      setCookieText(`已就绪（${kb} KB，${updatedAt}）`);
+      setCookieStatus("success");
+    } catch (err) {
+      setCookieText(`读取异常：${(err as Error).message}`);
+      setCookieStatus("error");
+    }
+  }, []);
+
+  const handleCookieUpload = useCallback(
+    async (file: File) => {
+      setCookieLoading(true);
+      setCookieText("正在上传...");
+      setCookieStatus("");
+      try {
+        await uploadCookies(file);
+        setCookieText("上传成功");
+        setCookieStatus("success");
+        await refreshCookieStatus();
+      } catch (err) {
+        setCookieText(`上传失败：${(err as Error).message}`);
+        setCookieStatus("error");
+      } finally {
+        setCookieLoading(false);
+        if (cookieInputRef.current) cookieInputRef.current.value = "";
+      }
+    },
+    [refreshCookieStatus],
+  );
+
   useEffect(() => {
     loadRecords(currentPage, currentTag, search);
   }, [currentPage, currentTag, loadRecords, search]);
+
+  useEffect(() => {
+    refreshCookieStatus();
+  }, [refreshCookieStatus]);
 
   const handleSearchInput = (value: string) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -197,6 +270,53 @@ export default function AdminPage() {
           {allTags.map((t) => (
             <TagChip key={t} label={t} active={currentTag === t} onClick={() => handleTagFilter(t)} />
           ))}
+        </div>
+      </section>
+
+      {/* cookies management */}
+      <section className="glass-card">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 flex items-center justify-center">
+              <CookieIcon className="w-4 h-4 text-amber-400" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-200">Cookies 管理</h2>
+              <div className={`text-xs font-mono mt-0.5 flex items-center gap-1.5 ${
+                cookieStatus === "success" ? "text-emerald-400"
+                : cookieStatus === "error" ? "text-red-400"
+                : "text-dim/60"
+              }`}>
+                <span className={`w-[5px] h-[5px] rounded-full shrink-0 ${
+                  cookieStatus === "success" ? "bg-emerald-400 shadow-[0_0_6px_#34d399]"
+                  : cookieStatus === "error" ? "bg-red-400 shadow-[0_0_6px_#f87171]"
+                  : "bg-dim/40"
+                }`} />
+                {cookieText}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => cookieInputRef.current?.click()}
+              disabled={cookieLoading}
+              className="btn-ghost inline-flex items-center gap-1.5 !text-xs !px-3 !py-2 cursor-pointer"
+            >
+              <UploadIcon className="w-3.5 h-3.5" />
+              上传 cookies.txt
+            </button>
+            <input
+              ref={cookieInputRef}
+              type="file"
+              accept=".txt,text/plain"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleCookieUpload(file);
+              }}
+            />
+          </div>
         </div>
       </section>
 
